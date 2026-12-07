@@ -77,7 +77,7 @@ fi
 # would let a file be moved INTO a read-only zone -- the same fail-open shape as
 # L014, one argument along.  vault_patch also has a `destination`, but it is an
 # object (a heading move), so only a string is treated as a path.
-dest=$(printf '%s' "$INPUT" | /usr/bin/jq -r '.tool_input.destination | select(type=="string") // empty' 2>/dev/null)
+dest=$(printf '%s' "$INPUT" | "$JQ" -r '.tool_input.destination | select(type=="string") // empty' 2>/dev/null)
 if [ -n "$dest" ]; then
   dest=$(abspath "$dest")
   # A destination ending in '/' keeps the source's file name.

@@ -92,10 +92,14 @@ period: YYYY-MM-DD → YYYY-MM-DD
 last_checked: YYYY-MM-DD HH:MM
 sources: <n threads read>
 postings: <n after dedupe>
-archived: <n archived> / kept: <n kept in inbox>
+archived: <n archived>
+kept: <n kept in inbox>
 up: "[[<current search page>]]"
 ---
 ```
+
+`archived` and `kept` are two separate keys, each a plain number. Never write them on one
+line (`archived: 1 / kept: 2`): a second `: ` in an unquoted value is invalid YAML.
 
 `last_checked` is the time of the Collect search, not the time the note is finished, so the
 user can see exactly what a note covers.
@@ -179,7 +183,7 @@ file defines it (remove from inbox, nothing else).
 
 Everything else is archived: skipped postings, market-tier mail, *Maybe* postings that are
 fully in the note. When in doubt, keep. Write each kept thread's reason under *Digested
-threads* and update the frontmatter `archived:` / `kept:` counts.
+threads* and update the frontmatter `archived:` and `kept:` counts (two keys).
 
 **Re-check kept threads** from this and the previous week's note on every run. Archive one
 once its reason has passed: the posting is now in the Job Database, the user has said no to
@@ -215,7 +219,7 @@ the user's edits by now, so it is **edited in place, never rewritten**.
    the new ids to *Digested threads*, and append to the market log.
 4. **Frontmatter + header:** `last_checked` → the time of this Collect search; `period` end →
    today; `sources` and `postings` += the new counts; `updated: YYYY-MM-DD HH:MM`; the
-   `archived:` / `kept:` counts after step 6. Add `· updated DD Mon HH:MM (+N mails)` to the
+   `archived:` and `kept:` counts (two keys) after step 6. Add `· updated DD Mon HH:MM (+N mails)` to the
    header line.
 5. **Archive** (step 6) for the new threads plus the re-check, then **log** the edit and report
    only what's new.

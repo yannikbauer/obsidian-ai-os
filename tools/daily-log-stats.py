@@ -6,7 +6,7 @@ markdown. The schema lives in maps/daily-log-map.md, and so do the field lists t
 needs: its "Stats settings" section names the sensitive, pre-registered and skipped fields
 (`- **Sensitive:** a, b, c`). Without that section every list is empty and the script says so.
 
-  daily-log-stats.py week [--week 2026-W46]        one line: outcome averages, days logged
+  daily-log-stats.py week [--week 2026-W46]        one line: outcome averages (rated days), notes
   daily-log-stats.py summary [--since D] [--until D] [--top 10] [--no-sensitive]
   daily-log-stats.py table [--since D] [--until D]  all notes as one table (for checking)
 
@@ -26,8 +26,8 @@ from pathlib import Path
 
 try:
     import yaml
-except ImportError:
-    sys.exit("needs pyyaml: pip install pyyaml")
+except ImportError:  # only the modes that read notes need it
+    yaml = None
 
 VAULT = Path(__file__).resolve().parents[2]
 OUTCOMES = ["mood", "energy", "anxiety"]
@@ -56,9 +56,12 @@ SENSITIVE = _SETTINGS["sensitive"]
 SKIP = {"type", "schema", "date", "logged", "week", "sensitivity", "tags"} | _SETTINGS["skip"]
 PREREG = _SETTINGS["pre-registered"]
 SHUFFLES = 2000
+MODES = ["week", "summary", "table"]  # optional modes add theirs below
 
 
 def load(vault, since=None, until=None):
+    if yaml is None:
+        sys.exit("needs pyyaml: pip install pyyaml")
     notes = []
     for p in sorted(vault.glob("Periodic notes/*/*/Daily_note_*.md")):
         text = p.read_text(encoding="utf-8")
@@ -75,6 +78,10 @@ def load(vault, since=None, until=None):
         if (since and d < since) or (until and d > until):
             continue
         fm["date"] = d
+        # Derived, never written back: any real training that day. move_min also counts
+        # commuting, so the movement question runs on this (map, Stats settings).
+        if isinstance(fm.get("sport"), list):
+            fm["sport_any"] = bool(fm["sport"])
         notes.append(fm)
     notes.sort(key=lambda n: n["date"])
     return notes
@@ -93,6 +100,12 @@ def mean(xs):
     return f"{st.mean(xs):.1f}" if xs else "–"
 
 
+def rated(notes, outcome):
+    """Mean of `outcome` with its n: a note without the rating is not a rated day."""
+    xs = [num(n.get(outcome)) for n in notes if num(n.get(outcome)) is not None]
+    return f"{mean(xs)} ({len(xs)})"
+
+
 def week_line(notes, week):
     if week:
         y, w = week.upper().split("-W")
@@ -102,12 +115,9 @@ def week_line(notes, week):
         start = today - dt.timedelta(days=today.weekday() + 7)
     end = start + dt.timedelta(days=6)
     days = [n for n in notes if start <= n["date"] <= end]
-    parts = []
-    for o in OUTCOMES:
-        xs = [num(n.get(o)) for n in days if num(n.get(o)) is not None]
-        parts.append(f"{o} {mean(xs)}")
     iso = start.isocalendar()
-    print(f"{iso[0]}-W{iso[1]:02d}: " + " · ".join(parts) + f" · {len(days)}/7 logged")
+    print(f"{iso[0]}-W{iso[1]:02d}: " + " · ".join(f"{o} {rated(days, o)}" for o in OUTCOMES)
+          + f" · {len(days)} notes")
 
 
 def groupings(notes, no_sensitive):
@@ -172,18 +182,21 @@ def summary(notes, top, min_n, no_sensitive):
     first, last = notes[0]["date"], notes[-1]["date"]
     span = (last - first).days + 1
     print(f"## Daily log summary · {first} – {last}\n")
-    print(f"{len(notes)} days logged of {span}. Groups under {min_n} days: \"too few days\".")
-    if len(notes) < 14:
-        print(f"\n> **Under 14 logged days.** Differences below are descriptive only; the map "
-              f"allows effect sizes from 14 days.")
+    n_rated = {o: sum(num(n.get(o)) is not None for n in notes) for o in OUTCOMES}
+    print(f"{len(notes)} notes over {span} days; rated days: "
+          + ", ".join(f"{o} {c}" for o, c in n_rated.items())
+          + f". Groups under {min_n} days: \"too few days\".")
+    if min(n_rated.values()) < 14:
+        print(f"\n> **Under 14 rated days** (fewest: {min(n_rated.values())}). Differences below are "
+              f"descriptive only; the map allows effect sizes from 14 days.")
     places = {}
     for n in notes:
         places.setdefault(str(n.get("place") or "?"), []).append(n)
-    print("\n### Outcomes by place\n\n| place | days | " + " | ".join(OUTCOMES) + " |")
+    print("\n### Outcomes by place\n\nmean (rated days); `notes` counts every note at that place.\n")
+    print("| place | notes | " + " | ".join(OUTCOMES) + " |")
     print("|---|---|" + "---|" * len(OUTCOMES))
     for p, ns in sorted(places.items(), key=lambda x: -len(x[1])):
-        cells = [mean([num(n.get(o)) for n in ns if num(n.get(o)) is not None]) for o in OUTCOMES]
-        print(f"| {p} | {len(ns)} | " + " | ".join(cells) + " |")
+        print(f"| {p} | {len(ns)} | " + " | ".join(rated(ns, o) for o in OUTCOMES) + " |")
     if len(places) > 1:
         print("\n> Place moves many factors at once (people, stimulants, structure, light). "
               "A place difference is a bundle, not a finding.")
@@ -227,7 +240,8 @@ def summary(notes, top, min_n, no_sensitive):
     for i in range(len(binar)):
         for j in range(i + 1, len(binar)):
             (f1, v1), (f2, v2) = binar[i], binar[j]
-            if f1.split(":")[0].split("=")[0] == f2.split(":")[0].split("=")[0]:
+            base = lambda f: f.split(":")[0].split("=")[0].removesuffix("_any")
+            if base(f1) == base(f2):
                 continue
             both = [(x, y) for x, y in zip(v1, v2) if x is not None and y is not None]
             if len(both) < 2 * min_n:
@@ -262,9 +276,11 @@ def table(notes):
         print("| " + " | ".join("" if n.get(k) is None else str(n.get(k)) for k in keys) + " |")
 
 
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["week", "summary", "table"])
+    ap.add_argument("mode", choices=MODES)
     ap.add_argument("--vault", type=Path, default=VAULT)
     ap.add_argument("--week", help="ISO week, e.g. 2026-W46 (default: last full week)")
     ap.add_argument("--since", type=dt.date.fromisoformat)

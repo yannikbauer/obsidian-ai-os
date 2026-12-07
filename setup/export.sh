@@ -107,6 +107,8 @@ cp -R "$AI_DIR/setup"         "$TARGET/setup"
 
 # strip any stray junk
 find "$TARGET" -name '.DS_Store' -delete
+# Caches from local test runs: cp -R copies the working tree, not what git tracks.
+find "$TARGET" \( -name '__pycache__' -o -name '.pytest_cache' \) -type d -prune -exec rm -rf {} +
 
 # Strip symlinks, loudly. cp -R copies a link as a link, and .claude/ is where other
 # programs write: Obsidian Copilot links its own skills into .claude/skills, with
@@ -131,6 +133,61 @@ for f in "$TARGET"/.claude/agents/*.md; do
   sed -E 's/mcp__[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}__/mcp__YOUR-MAIL-CONNECTOR-ID__/g' \
     "$f" > "$f.tmp" && mv "$f.tmp" "$f"
 done
+
+# --- held-back features (config/fingerprint.local) -----------------------------
+# The leak check sees identifiers; it cannot see a FINGERPRINT. Every shipped feature is
+# read next to the author's name in LICENSE, so a feature whose rules are one person's
+# habits says how that person lives (privacy review, 2026-12-07). Such a feature stays
+# private in two ways: `path` drops a whole file or folder, `region <tag>` cuts the
+# blocks marked `PRIVATE:<tag> BEGIN` ... `PRIVATE:<tag> END` out of files that ship.
+# Marker lines go for every tag, so a marked block of a feature that does ship leaves no
+# trace. leak-check.sh then fails if a shipped file still names a dropped path.
+FPFILE="$AI_DIR/config/fingerprint.local"
+held_tags=" "
+if [ -f "$FPFILE" ]; then
+  while read -r kind val _; do
+    case "$kind" in
+      path)
+        case "$val" in ''|/*|*..*) echo "! fingerprint.local: refusing path '$val'" >&2; exit 1 ;; esac
+        if [ -e "$TARGET/$val" ]; then
+          rm -rf "${TARGET:?}/$val"
+          echo "Held back (fingerprint.local): $val"
+        fi
+        # A hook entry that runs a dropped file would fail on every event it matches.
+        if [ -f "$TARGET/.claude/settings.json" ]; then
+          jq --arg b "$(basename "$val")" '
+            if .hooks then .hooks |= (with_entries(.value |= (
+                map(.hooks |= map(select((.command // "") | contains($b) | not)))
+                | map(select(.hooks | length > 0))))
+              | with_entries(select(.value | length > 0)))
+            else . end' "$TARGET/.claude/settings.json" > "$TARGET/.claude/settings.json.tmp" \
+            && mv "$TARGET/.claude/settings.json.tmp" "$TARGET/.claude/settings.json"
+        fi
+        ;;
+      region) held_tags="$held_tags$val " ;;
+    esac
+  done < <(grep -vE '^[[:space:]]*(#|$)' "$FPFILE")
+fi
+marked="$( cd "$TARGET" && grep -rlIE 'PRIVATE:[A-Za-z0-9_-]+ (BEGIN|END)' . 2>/dev/null || true )"
+if [ -n "$marked" ]; then
+  while IFS= read -r f; do
+    if ! awk -v tags="$held_tags" '
+        match($0, /PRIVATE:[A-Za-z0-9_-]+ (BEGIN|END)/) {
+          split(substr($0, RSTART + 8, RLENGTH - 8), m, " ")
+          if (m[2] == "BEGIN") { if (open != "") bad = 1; open = m[1]; cut = index(tags, " " m[1] " ") > 0 }
+          else { if (open != m[1]) bad = 1; open = ""; cut = 0 }
+          next
+        }
+        !cut { print }
+        END { if (open != "" || bad) exit 3 }' "$TARGET/$f" > "$TARGET/$f.tmp"; then
+      echo "! $f: unbalanced PRIVATE: marker. Aborting." >&2
+      exit 1
+    fi
+    chmod "$(stat -f %Lp "$TARGET/$f" 2>/dev/null || stat -c %a "$TARGET/$f")" "$TARGET/$f.tmp"
+    mv "$TARGET/$f.tmp" "$TARGET/$f"
+  done <<< "$marked"
+  if [ "$held_tags" != " " ]; then echo "Cut marked regions (fingerprint.local):$held_tags"; fi
+fi
 
 # --- leak check --------------------------------------------------------------
 # Fail loudly if any known-personal token slipped into the export. The scan lives

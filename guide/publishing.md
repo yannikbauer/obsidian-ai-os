@@ -109,6 +109,17 @@ them.
 Only reading the diff catches that, which is why publishing is manual and the diff
 is rendered before anything leaves the repo.
 
+The second blind spot is **combinations**. `LICENSE` names you, so every feature you ship
+reads as a description of you: a job-alert digest, a mood log and a therapist persona are
+each harmless, and together they are a profile. `_AI/config/fingerprint.local` handles
+that in two ways. A `path` line keeps a file or folder out of the export, and a `region`
+line cuts the blocks marked `PRIVATE:<tag> BEGIN` … `PRIVATE:<tag> END` from files that do
+ship (any comment syntax). Hook entries that run a held-back file leave `settings.json`
+with it, and the leak check fails if a shipped file still names one. A `term` line is a
+word that describes a life rather than the software (a city, a job search, a substance):
+`publish.sh` lists every line the release adds that matches one, before it asks to push.
+That list is a question for you, never a verdict.
+
 ### The review checklist
 
 Whoever reviews a sync — you, or Claude in a session on your behalf — reads the
@@ -137,6 +148,11 @@ diff against these, in order:
    README as a newcomer, and reports where it got lost, what it did not need, and what was
    missing. Run it on any publish that changed the README, read its report next to the diff,
    and move detail into a guide rather than trimming it away.
+9. **What does this add to a profile of you?** Read the fingerprint report and the new
+   features as a stranger who knows your name. A rule, threshold or example that only
+   makes sense for your own life belongs in `maps/`, behind a `region`, or out of the
+   export (`config/fingerprint.local`); a sample value should be neutral (a city, a
+   timezone, a field name).
 
 Claude can do this reading and report, so a clean sync costs you a yes. It is a
 good first pass at 1–5 and an unreliable judge of what *you* consider private:

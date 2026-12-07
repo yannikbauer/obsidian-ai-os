@@ -50,7 +50,7 @@ search and other agents read.
 Ideas, not built. Each fits the same rule: content that should not leave the machine, or many
 small background jobs where a cloud bill or rate limit gets in the way.
 
-- **Pre-sorting private transcripts**: a first-pass summary of a therapy or medical recording
+- **Pre-sorting private transcripts**: a first-pass summary of a medical or other private recording
   on the machine, with only the summary going further.
 - **Pre-filtering mail**: classify newsletters and job alerts before the digest reads them,
   so the cloud model sees fewer threads.

@@ -61,9 +61,11 @@ def set_key(text, key, value, replace):
     fm = m.group(1) or ""
     if "<%" in fm:
         return text, "refused"
-    cur = re.search(rf"^{re.escape(key)}:[ \t]*(.*)\n", fm, re.M)
+    # The value may run on over indented lines (a folded scalar, a block list): they belong
+    # to the key and go with it, or a replace leaves them behind as invalid YAML.
+    cur = re.search(rf"^{re.escape(key)}:[ \t]*(.*)\n((?:[ \t]+\S.*\n)*)", fm, re.M)
     if cur:
-        if unscalar(cur.group(1)) == value:
+        if not cur.group(2) and unscalar(cur.group(1)) == value:
             return text, "same"
         if not replace:
             return text, "kept"
@@ -77,7 +79,12 @@ def verify(old, new, keys):
     def split(t):
         m = FM.match(t)
         fm, body = (m.group(1) or "", t[m.end():]) if m else ("", t)
-        rest = [l for l in fm.splitlines() if not any(l.startswith(f"{k}:") for k in keys)]
+        rest, mine = [], False  # a key's indented continuation lines are part of that key
+        for l in fm.splitlines():
+            if l[:1] not in (" ", "\t"):
+                mine = any(l.startswith(f"{k}:") for k in keys)
+            if not mine:
+                rest.append(l)
         return rest, body
     return split(old) == split(new)
 

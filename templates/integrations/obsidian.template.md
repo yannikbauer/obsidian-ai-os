@@ -2,8 +2,9 @@
 
 **Role:** notes
 **Verified:** <!-- date you last checked the endpoint against the live plugin -->
-**Health check:** `GET https://127.0.0.1:27124/` — returns `status: OK` without a token, so it
-proves the listener is up without spending the key.
+**Health check:** `tools/check-notes-api.sh` — exit 0 proves the API is up **and serves this
+vault**. A bare `GET https://127.0.0.1:27124/` is not enough: every open vault running the
+plugin wants that port, and whichever opened first answers for all of them.
 
 **This file is OPTIONAL, and it is the one integration file whose absence means something
 different.** The vault is the substrate: without this file the OS still has full notes
@@ -19,7 +20,7 @@ reading and writing note *content*. The API earns its place for four things:
 
 | # | Capability | Route |
 |---|---|---|
-| 1 | **Run a template** (Templater `<%* … %>` is code only the app evaluates) | `POST /commands/{id}/` |
+| 1 | **Run a template** (Templater's percent-sign tags are code only the app evaluates) | `POST /commands/{id}/` |
 | 2 | **Execute any app command** with no filesystem equivalent | `POST /commands/{id}/` |
 | 3 | **Patch one section** without rewriting the file | `PATCH /vault/{path}` |
 | 4 | **Search / tags / metadata** as the *plugin* answers it, not as grep reconstructs it | `POST /search/`, `GET /tags/` |
@@ -40,6 +41,12 @@ locking — pick one route per write, never both in one operation.
 - **Advanced URI** (community plugin) — `open "obsidian://advanced-uri?vault=…&commandid=…"`.
   Tokenless and portless, but fire-and-forget: it returns nothing. Largely redundant once
   the REST API is installed.
+- **Obsidian CLI** (built in, Obsidian ≥ 1.12; switched on under Settings → General →
+  Command line interface; docs: obsidian.md/help/cli). Needs no plugin and no key, and works
+  without this file. `obsidian vault="<name>" command id=<command-id>` runs an app command
+  (`commands filter=<prefix>` lists ids); `vault=` must come first, else the vault in the
+  current folder, else the active one, is used. Returns output, but it is a shell route the
+  write guards cannot see: app commands and plugin management only, never note content.
 
 **Never print, echo or log the key.** Read it into a shell variable and use it there.
 

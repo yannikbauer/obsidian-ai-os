@@ -8,6 +8,8 @@ The OS assumes nothing about which tools you use. Start a session and run the **
 
 A tool is configured if and only if `_AI/integrations/<tool>.md` exists. Delete the file and the tool is gone; the skills notice and say so.
 
+**No to-do app?** The vault can be the task system: `obsidian-tasks` (template in `templates/integrations/`) declares the `task-system` role for checkbox lines in your notes, an inbox note plus the weekly note's *Tasks* section. No connector and no extra skill: the `obsidian` skill does the reading and writing, and the Tasks plugin, if installed, adds due dates and live lists. The guided setup offers it in its *Tools* step.
+
 ## Connectors
 
 Claude Code reaches external tools over MCP, and there are **two independent
@@ -112,7 +114,7 @@ specific, named way, so pick the ones whose loss you would actually notice.
 
 | Plugin | What it unlocks here | Without it |
 |---|---|---|
-| **Templater** | Periodic and yearly notes whose dates, navigation links and tags are *computed*, not typed. | The OS would have to re-implement each template in prose, which drifts from the template silently. Its `<%* … %>` blocks are also a read-only zone the OS never edits. |
+| **Templater** | Periodic and yearly notes whose dates, navigation links and tags are *computed*, not typed. | The OS would have to re-implement each template in prose, which drifts from the template silently. Its code blocks (the percent-sign tags) are also a read-only zone the OS never edits. |
 | **Periodic Notes** | One command creates the correctly named, correctly foldered, template-rendered daily / weekly / monthly note. | The OS hand-builds an imitation — and is instructed to *say* it is an imitation rather than pass it off as the template's output. |
 | **Tasks** | The task vocabulary the weekly loop reads and writes: statuses, priorities, start and completion dates, and the live query blocks that make a goals note self-updating. | Tasks stay plain checkboxes. The loop still runs, more crudely; goals notes stop answering questions on their own. |
 | **Local REST API** *(optional)* | The four things the filesystem structurally cannot do — run a template, execute an app command, `PATCH` one section without rewriting a file, and ask the app what it knows (search, tags, metadata). | Disk-only. Nothing is lost except those four. |
@@ -123,4 +125,40 @@ depend on them. And the REST API is an authenticated localhost listener with ful
 read/write *and* command execution, whose key sits in plaintext in its own config — see the
 security notes in `templates/integrations/obsidian.template.md` before enabling it.
 
+**One port, several vaults.** Every open vault running the REST API plugin wants the same
+port (27124), and the vault opened first answers for all of them. An answer on the port
+therefore says nothing about *which* vault answered; in the install test a fresh vault's
+setup found another vault there and offered to write into it. `tools/check-notes-api.sh`
+settles it: it reads this vault's plugin config, writes a random file under `_AI/tmp/`, and
+asks the API for it with this vault's key. Exit 0 means this vault; anything else means the
+file tools are the route. Setup runs it before configuring the API, and the `obsidian` skill
+before its first API write in a session. To run the plugin in two vaults at once, give each
+its own port in the plugin's settings.
+
+**Templater and the `_AI` folder.** With *Trigger Templater on new file creation* on,
+Templater runs every *new* markdown file in an open vault as a template, including files that
+arrive in `_AI/` through a clone or an update. The shipped `.md` files therefore never contain
+Templater's tags (they name them in words; a test enforces it), and vault templates ship as
+`.md.template`. Your own files in `_AI/` (maps, integrations) may quote them, so if you use
+Templater, add `_AI` under Templater → *Excluded folders*; the guided setup suggests it.
+
 Mentioned in passing but **not** required: Dataview, Calendar, and an unlinked-files finder.
+Calendar has one use beyond its own view: its *Start week on* setting changes the week start
+for the whole app. English Obsidian starts weeks on Sunday, and Periodic Notes then names a
+new ISO-week note (`GGGG-[W]WW`) after the week before; setting Monday there fixes it.
+
+**Installing them.** The guided setup (`onboarding`, step 3) recommends Tasks, Periodic Notes
+and Templater, ships a generic weekly template (`templates/vault/weekly-note.md.template`) and
+installs the plugins you choose through **Obsidian's own command line** (Obsidian ≥ 1.12;
+you switch it on once under Settings → General → *Command line interface*; reference:
+obsidian.md/help/cli):
+
+```
+obsidian vault="<vault name>" plugin:install id=<plugin-id> enable
+obsidian vault="<vault name>" plugins:enabled filter=community
+```
+
+`vault=` must be the first parameter; without it the CLI uses the vault in the current folder,
+else the active one. The app must be running. *Turn on community plugins* stays your own
+click, and the plugin settings are suggested for you to click, never written by the OS. Without
+the command line, the same step walks you through Settings → Community plugins → Browse.

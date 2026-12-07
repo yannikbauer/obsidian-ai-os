@@ -8,7 +8,7 @@ This file tells the AI who you are, how you think, and how to work with you. Per
 - **Email:** <your email>
 - **Location:** <city, country>
 - **Languages:** <languages, and which you use with the AI>
-- **Timezone:** <IANA tz, e.g. Europe/Berlin>
+- **Timezone:** <IANA tz, e.g. America/New_York>
 
 ## Current context (keep this updated)
 

@@ -1,7 +1,7 @@
 ---
 name: transcripts
 description: >
-  Work with meeting and voice-memo transcripts that a transcription tool drops into the vault: triage the unprocessed ones, tidy them (title, filename, properties, speaker names), distill them into summary, decisions, action items and links, draft follow-up emails, search across them, roll up the week's transcripts, route voice-memo reflections to the diary, and check a meeting that is still running. Trigger on "transcripts", "transcript", "meeting notes", "process my meetings", "check the meeting", "live check", "what should I ask?", "what did we discuss", "what did X say about…", "follow up on that call", "distill this recording", or any mention of recordings or the transcription app.
+  Work with meeting and voice-memo transcripts that a transcription tool drops into the vault, or ingest an audio file from elsewhere (a phone recorder) and transcribe it: triage the unprocessed ones, tidy them (title, filename, properties, speaker names), distill them into summary, decisions, action items and links, draft follow-up emails, search across them, roll up the week's transcripts, route voice-memo reflections to the diary, and check a meeting that is still running. Trigger on "transcripts", "transcript", "meeting notes", "process my meetings", "check the meeting", "live check", "what should I ask?", "what did we discuss", "what did X say about…", "follow up on that call", "distill this recording", "transcribe my latest recording", "get my phone recording", "transcribe this audio file", or any mention of recordings or the transcription app.
 ---
 
 # Transcripts
@@ -35,6 +35,30 @@ notes API first for writes, `Write`/`Edit` as fallback, **never the shell**.
 been distilled, or once the user says it needs nothing. Transcripts stay in their folder
 after processing. They are the meeting record, not a queue to empty.
 
+## 0. Ingest an audio file: "transcribe my latest recording"
+
+For audio that never went through the transcription tool: a phone recorder, a file someone
+sent. The integration file names the **audio sources** it knows (where to fetch, where the
+browser saves the file) and the tool's **file route** (a CLI or import). No file route = say
+so and stop.
+
+1. **Fetch.** Name the recording (title, date, duration) and download only that one. A
+   download needs the user's OK unless their request already named it ("the latest one").
+2. **Stage outside the vault.** Move the audio into `_AI/tmp/<source>/` with a dated name.
+   It is a working file: gitignored, pruned once the note is confirmed good.
+3. **Transcribe** through the file route, output to `_AI/tmp/` too, in the background
+   (transcription takes minutes). Never write the tool's output straight into the vault.
+4. **Ask who it was with** before naming anyone, unless the user already said. Then map the
+   generic speaker labels to those people from the content, and show the mapping with a
+   line or two of evidence each, for the user to confirm.
+5. **Create the note** in the transcripts folder through the notes API, with the tool's
+   frontmatter keys and the filename convention from the integration file, the real start
+   time as `recording start`, `status: inbox`, and the body under `## Transcript`. Log it.
+   Then carry on with tidy (#2) and distill (#3) as for any other transcript.
+
+If the file route fails, use the source's own transcript when the integration file names one
+as the fallback, and say which you used.
+
 ## 1. Triage: "what's new?", "unprocessed transcripts"
 
 List every transcript whose `status` is not `processed`, oldest first, one line each: date,
@@ -58,8 +82,9 @@ Tidy runs as the first step of distill, or on its own.
 - **Properties:** add the ones the integration file lists (`status`, merged `tags`,
   `attendees`), filling fields the tool left out. Use frontmatter patches, never a whole-file
   rewrite. The tool's own keys are never overwritten.
-- **Speakers:** propose a mapping from generic labels to names, based on who says what. Apply
-  it only after the user confirms, in both the speakers property and the body.
+- **Speakers:** when it isn't clear from the title, calendar or the user's request, ask who
+  the recording was with first. Then propose a mapping from generic labels to names, based on
+  who says what. Apply it only after the user confirms, in both the speakers property and the body.
 - **Structure:** on first tidy, put the raw body under a `## Transcript` heading, so later
   edits can target sections. This is the one edit outside frontmatter and the distilled
   section, and it inserts a heading line only. The words stay as they are.

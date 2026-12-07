@@ -6,6 +6,7 @@
 # the vault, and that case decides whether a bad day is a bug or an outage.
 # tests/ sits beside .claude/, so HOOKS is a sibling hop rather than a parent one.
 HOOKS="$(cd "$(dirname "$0")/../.claude" && pwd)"
+JQ=; for _j in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do [ -x "$_j" ] && { JQ=$_j; break; }; done
 FAIL=0
 
 expect() { # expect <want-exit> <script> <json>
@@ -22,8 +23,9 @@ expect() { # expect <want-exit> <script> <json>
 }
 
 # --- guard-vault-write ---
-expect 2 hooks/guard-vault-write.sh \
-  '{"tool_name":"Write","tool_input":{"file_path":"/v/Archive/old.md","content":"x"}}'
+# (Zone blocking is tested below against a temporary _AI root. A check here would read
+# this install's own config/readonly-zones.local, which a fresh install ships empty,
+# so the suite failed inside every new install: found by tests/e2e-install.sh.)
 expect 0 hooks/guard-vault-write.sh \
   '{"tool_name":"Write","tool_input":{"file_path":"/v/Notes/ok.md","content":"x"}}'
 expect 2 hooks/guard-vault-write.sh \
@@ -147,7 +149,7 @@ printf '%s\n' '*/Archive/*' '*/copilot/*' > "$BTMP/_AI/config/readonly-zones.loc
 BHOOK="$BTMP/_AI/.claude/hooks/guard-bash-vault.sh"
 
 bexpect() { # bexpect <ask|quiet> <command> <label>
-  out=$(printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":$(printf '%s' "$2" | /usr/bin/jq -Rs .)}}" \
+  out=$(printf '%s' "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":$(printf '%s' "$2" | "$JQ" -Rs .)}}" \
     | env CLAUDE_PROJECT_DIR="$BTMP" "$BHOOK" 2>/dev/null)
   if [ "$1" = ask ]; then
     case "$out" in
@@ -301,6 +303,44 @@ case "$eout" in
 esac
 rm -rf "$ETMP"
 
+# --- export.sh + leak-check.sh: held-back features (config/fingerprint.local) ------
+# A `path` drops a file and its hook entries; a `region` cuts marked blocks and every
+# marker line goes; a shipped file still naming a held-back file fails the leak check;
+# an unbalanced marker aborts; --fingerprint reports and never fails. The marker is
+# built from a variable so this file carries no live marker of its own.
+FTMP=$(mktemp -d); FAI="$FTMP/_AI"; PM=PRIVATE
+mkdir -p "$FAI/setup" "$FAI/tests" "$FAI/templates" "$FAI/.claude/hooks" "$FAI/tools" "$FAI/config"
+cp "$HOOKS/../setup/export.sh" "$HOOKS/../setup/leak-check.sh" "$FAI/setup/"
+for f in CLAUDE.md .gitignore VERSION LICENSE; do printf 'x\n' > "$FAI/$f"; done
+printf '#!/bin/sh\n' > "$FAI/.claude/hooks/held-nudge.sh"; printf '#!/bin/sh\n' > "$FAI/.claude/hooks/keep.sh"
+cat > "$FAI/.claude/settings.json" <<'EOF'
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"x/held-nudge.sh"}]}],
+ "SessionStart":[{"hooks":[{"type":"command","command":"x/keep.sh"},{"type":"command","command":"x/held-nudge.sh"}]}]}}
+EOF
+printf 'path   .claude/hooks/held-nudge.sh\nregion t\nterm   zanzibar\n' > "$FAI/config/fingerprint.local"
+printf 'a\n# %s:t BEGIN\nsecret-rule\n# %s:t END\nb\n# %s:u BEGIN\nkept\n# %s:u END\n' $PM $PM $PM $PM > "$FAI/tools/x.py"
+fout=$(bash "$FAI/setup/export.sh" "$FTMP/out" 2>&1); fgot=$?
+fcheck() { if eval "$2"; then echo "  ok   held-back features: $1"; else echo "  FAIL held-back features: $1 — exit $fgot: $fout" >&2; FAIL=1; fi; }
+fcheck "export passes" '[ "$fgot" -eq 0 ]'
+fcheck "a held-back path is dropped, the rest ships" '[ ! -e "$FTMP/out/.claude/hooks/held-nudge.sh" ] && [ -f "$FTMP/out/.claude/hooks/keep.sh" ]'
+fcheck "its hook entries leave settings.json, others stay" \
+  '! grep -q held-nudge "$FTMP/out/.claude/settings.json" && grep -q keep.sh "$FTMP/out/.claude/settings.json" && [ "$(jq -r ".hooks | keys | join(\",\")" "$FTMP/out/.claude/settings.json")" = SessionStart ]'
+fcheck "a held region is cut, an unheld one kept, no marker left" \
+  '[ "$(cat "$FTMP/out/tools/x.py")" = "$(printf "a\nb\nkept")" ]'
+rm -rf "$FTMP/out"
+printf 'see held-nudge.sh\n' > "$FAI/tools/doc.md"
+bash "$FAI/setup/export.sh" "$FTMP/out" >/dev/null 2>&1; fgot=$?; fout=
+fcheck "a shipped file naming a held-back file fails the leak check" '[ "$fgot" -eq 2 ]'
+rm -rf "$FTMP/out" "$FAI/tools/doc.md"
+printf '# %s:t BEGIN\nno end\n' $PM > "$FAI/tools/bad.py"
+bash "$FAI/setup/export.sh" "$FTMP/out" >/dev/null 2>&1; fgot=$?
+fcheck "an unbalanced marker aborts the export" '[ "$fgot" -ne 0 ] && [ ! -d "$FTMP/out/.git" ]'
+rm -f "$FAI/tools/bad.py"
+printf 'a trip to Zanzibar\n' > "$FTMP/added.txt"
+fout=$(bash "$FAI/setup/leak-check.sh" --fingerprint "$FTMP/added.txt" 2>&1); fgot=$?
+fcheck "--fingerprint reports a term, case-insensitive, and exits 0" '[ "$fgot" -eq 0 ] && case "$fout" in *FINGERPRINT:*Zanzibar*) true ;; *) false ;; esac'
+rm -rf "$FTMP"
+
 # --- trace-write: only VAULT notes are traced ------------------------------
 # The Stop hook demands a file-log entry for everything this trace records, so a
 # path recorded here that is not a vault note becomes a demand to corrupt the
@@ -313,7 +353,7 @@ cp "$HOOKS/hooks/trace-write.sh" "$HOOKS/hooks/lib.sh" "$WTMP/_AI/.claude/hooks/
 WHOOK="$WTMP/_AI/.claude/hooks/trace-write.sh"
 
 wtrace() { # wtrace <path> — returns the trace file's line count for that path
-  printf '%s' "{\"session_id\":\"S\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":$(printf '%s' "$1" | /usr/bin/jq -Rs .)}}" \
+  printf '%s' "{\"session_id\":\"S\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":$(printf '%s' "$1" | "$JQ" -Rs .)}}" \
     | env CLAUDE_PROJECT_DIR="$WTMP" "$WHOOK" >/dev/null 2>&1
   # grep -Fc exits 1 on zero matches, so `|| echo 0` would print a SECOND zero.
   c=$(grep -Fc -- "$1" "$WTMP/_AI/tmp/writes-S.log" 2>/dev/null) || c=0
@@ -508,7 +548,7 @@ rm -rf "$TMPD"; unset CLAUDE_PROJECT_DIR
 ROOT="$(cd "$HOOKS/.." && pwd)"
 USAGE_JSON=$("$ROOT/tools/usage.sh" --dir "$HOOKS/../tests/fixtures/usage" --json 2>/dev/null)
 check() { # check <jq-path> <want>
-  got=$(printf '%s' "$USAGE_JSON" | /usr/bin/jq -r "$1" 2>/dev/null)
+  got=$(printf '%s' "$USAGE_JSON" | "$JQ" -r "$1" 2>/dev/null)
   if [ "$got" = "$2" ]; then echo "  ok   usage $1 = $2"
   else echo "  FAIL usage $1 — wanted $2, got ${got:-<none>}" >&2; FAIL=1; fi
 }
@@ -524,7 +564,7 @@ check .peak_5h 1160
 check .peak_24h 1440
 
 FILTERED=$("$ROOT/tools/usage.sh" --dir "$HOOKS/../tests/fixtures/usage" --project proj-b --json 2>/dev/null)
-got=$(printf '%s' "$FILTERED" | /usr/bin/jq -r .output 2>/dev/null)
+got=$(printf '%s' "$FILTERED" | "$JQ" -r .output 2>/dev/null)
 [ "$got" = "25" ] && echo "  ok   usage --project filters to one project" \
                   || { echo "  FAIL --project filter: wanted output 25, got ${got:-<none>}" >&2; FAIL=1; }
 
@@ -576,6 +616,18 @@ printf 'not json' | CLAUDE_PROJECT_DIR="$RTMP" "$RHOOK" >/dev/null 2>&1
 # broken, and it is the one signal that never appears in the transcript.
 printf '%s\t%s\t%s\n' 2026-09-05T00:00:00Z Write "read-only zone" > "$RTMP/_AI/tmp/denies-d1.log"
 rexpect 2 d1 "$QUIET" '' "a single hook denial is enough on a quiet session"
+# ...but not a deny_known(): the guard of an already-applied lesson doing its job is not
+# news (2026-11-18, L032's fourth sighting asked for a retro about nothing new).
+printf '%s\t%s\t%s\t%s\n' 2026-11-18T00:00:00Z Bash "zsh glob (L032)" known > "$RTMP/_AI/tmp/denies-k1.log"
+rexpect 0 k1 "$QUIET" '' "a known-lesson denial alone does not ask"
+# A newcomer mid-setup is not asked about a retro: setup's writes look like framework
+# work. The template's comment line mentions "=pending" too, so it must not count.
+mkdir -p "$RTMP/_AI/config"
+cp "$HOOKS/../templates/onboarding.template.local" "$RTMP/_AI/config/onboarding.local"
+rexpect 0 o1 "$LOUD" '' "quiet while the guided setup has pending steps"
+sed 's/=pending$/=done/' "$HOOKS/../templates/onboarding.template.local" > "$RTMP/_AI/config/onboarding.local"
+rexpect 2 o2 "$LOUD" '' "asks again once every setup step is done or skipped"
+rm -f "$RTMP/_AI/config/onboarding.local"
 
 # --- deny() leaves the trace suggest-retro depends on ------------------------
 # Coupling worth a test: if deny() stops logging, the strongest retro signal goes
@@ -587,6 +639,13 @@ printf '%s' '{"session_id":"dsid","tool_name":"Write","tool_input":{"file_path":
   | CLAUDE_PROJECT_DIR="$DTMP" "$DTMP/_AI/.claude/hooks/guard-vault-write.sh" >/dev/null 2>&1
 if [ -s "$DTMP/_AI/tmp/denies-dsid.log" ]; then echo "  ok   deny() writes tmp/denies-<sid>.log"
 else echo "  FAIL deny() left no trace for suggest-retro to read" >&2; FAIL=1; fi
+# deny_known() still leaves the trace (the digest lists it), tagged so it is not scored.
+# (from a script in the hooks folder: lib.sh finds AIOS_DIR from $0, as a real hook's.)
+printf '#!/bin/sh\n. "$(dirname "$0")/lib.sh"\ndeny_known "test reason"\n' > "$DTMP/_AI/.claude/hooks/kn.sh"
+printf '%s' '{"session_id":"ksid","tool_name":"Bash","tool_input":{"command":"x"}}' \
+  | CLAUDE_PROJECT_DIR="$DTMP" sh "$DTMP/_AI/.claude/hooks/kn.sh" >/dev/null 2>&1
+if grep -q "$(printf '\t')known\$" "$DTMP/_AI/tmp/denies-ksid.log" 2>/dev/null; then echo "  ok   deny_known() logs a tagged trace"
+else echo "  FAIL deny_known() left no tagged trace" >&2; FAIL=1; fi
 
 
 # --- session-digest: a subagent's hand-back is not the human speaking (L041) -----
@@ -597,7 +656,7 @@ printf '%s\n' \
   '{"type":"user","promptSource":"typed","message":{"role":"user","content":"publish it"}}' \
   '{"type":"user","promptSource":"system","isMeta":true,"message":{"role":"user","content":"no, that is wrong"}}' \
   > "$PTMP/t.jsonl"
-pc=$("$HOOKS/../tools/session-digest.sh" --json --transcript "$PTMP/t.jsonl" 2>/dev/null | /usr/bin/jq -r .corrections)
+pc=$("$HOOKS/../tools/session-digest.sh" --json --transcript "$PTMP/t.jsonl" 2>/dev/null | "$JQ" -r .corrections)
 [ "$pc" = "0" ] && echo "  ok   session-digest ignores a subagent hand-back as a correction" \
                 || { echo "  FAIL session-digest counted a peer message as a human correction — got ${pc:-<none>}" >&2; FAIL=1; }
 rm -rf "$PTMP"
@@ -610,7 +669,7 @@ BTMP=$(mktemp -d)
 printf '%s\n' \
   '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"cat > /v/_AI/skills/x/SKILL.md <<EOF"}}]}}' \
   > "$BTMP/bashwrite.jsonl"
-bw=$("$DIGEST" --json --transcript "$BTMP/bashwrite.jsonl" 2>/dev/null | /usr/bin/jq -r .framework_writes)
+bw=$("$DIGEST" --json --transcript "$BTMP/bashwrite.jsonl" 2>/dev/null | "$JQ" -r .framework_writes)
 [ "$bw" = "1" ] && echo "  ok   session-digest counts a Bash heredoc write" \
                 || { echo "  FAIL session-digest missed a Bash write — wanted 1, got ${bw:-<none>}" >&2; FAIL=1; }
 
@@ -619,7 +678,7 @@ bw=$("$DIGEST" --json --transcript "$BTMP/bashwrite.jsonl" 2>/dev/null | /usr/bi
 printf '%s\n' \
   '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"cat /v/_AI/CLAUDE.md"}}]}}' \
   > "$BTMP/bashread.jsonl"
-br=$("$DIGEST" --json --transcript "$BTMP/bashread.jsonl" 2>/dev/null | /usr/bin/jq -r .framework_writes)
+br=$("$DIGEST" --json --transcript "$BTMP/bashread.jsonl" 2>/dev/null | "$JQ" -r .framework_writes)
 [ "$br" = "0" ] && echo "  ok   session-digest does not count a Bash read as a write" \
                 || { echo "  FAIL session-digest counted a read as a write — wanted 0, got ${br:-<none>}" >&2; FAIL=1; }
 
@@ -631,7 +690,7 @@ br=$("$DIGEST" --json --transcript "$BTMP/bashread.jsonl" 2>/dev/null | /usr/bin
 printf '%s\n' \
   '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"ls -d /v/notes 2>&1 && awk /x/ /v/_AI/docs/roadmap.md"}}]}}' \
   > "$BTMP/bashfd.jsonl"
-bf=$("$DIGEST" --json --transcript "$BTMP/bashfd.jsonl" 2>/dev/null | /usr/bin/jq -r .framework_writes)
+bf=$("$DIGEST" --json --transcript "$BTMP/bashfd.jsonl" 2>/dev/null | "$JQ" -r .framework_writes)
 [ "$bf" = "0" ] && echo "  ok   session-digest does not count 2>&1 as a framework write" \
                 || { echo "  FAIL session-digest counted a stderr redirect as a write — wanted 0, got ${bf:-<none>}" >&2; FAIL=1; }
 
@@ -642,7 +701,7 @@ printf '%s\n' \
   '{"type":"user","isMeta":true,"sourceToolUseID":"x","message":{"role":"user","content":"injected skill body"}}' \
   '{"type":"user","toolUseResult":{},"message":{"role":"user","content":[{"type":"tool_result","content":"output"}]}}' \
   > "$BTMP/turns.jsonl"
-ut=$("$DIGEST" --json --transcript "$BTMP/turns.jsonl" 2>/dev/null | /usr/bin/jq -r .user_turns)
+ut=$("$DIGEST" --json --transcript "$BTMP/turns.jsonl" 2>/dev/null | "$JQ" -r .user_turns)
 [ "$ut" = "1" ] && echo "  ok   session-digest counts only human prompts as turns" \
                 || { echo "  FAIL session-digest turn count — wanted 1, got ${ut:-<none>}" >&2; FAIL=1; }
 
@@ -658,7 +717,7 @@ ut=$("$DIGEST" --json --transcript "$BTMP/turns.jsonl" 2>/dev/null | /usr/bin/jq
 GTMP=$(mktemp -d)
 bexpect() { # bexpect <want-exit> <command> <label>
   printf '{"session_id":"bt","tool_name":"Bash","tool_input":{"command":%s}}' \
-    "$(printf '%s' "$2" | /usr/bin/jq -Rs .)" \
+    "$(printf '%s' "$2" | "$JQ" -Rs .)" \
     | CLAUDE_PROJECT_DIR="$GTMP" "$HOOKS/hooks/guard-blanket-add.sh" >/dev/null 2>&1
   bgot=$?
   if [ "$bgot" -eq "$1" ]; then echo "  ok   guard-blanket-add: $3"
@@ -687,12 +746,12 @@ cp "$HOOKS/../tools/session-digest.sh" "$CTMP/_AI/tools/"
 printf '%s\n' \
   '{"type":"user","promptSource":"typed","message":{"role":"user","content":"nein, so nicht"}}' \
   > "$CTMP/de.jsonl"
-cn=$(AIOS_DIR="$CTMP/_AI" "$CTMP/_AI/tools/session-digest.sh" --json --transcript "$CTMP/de.jsonl" 2>/dev/null | /usr/bin/jq -r .corrections)
+cn=$(AIOS_DIR="$CTMP/_AI" "$CTMP/_AI/tools/session-digest.sh" --json --transcript "$CTMP/de.jsonl" 2>/dev/null | "$JQ" -r .corrections)
 [ "$cn" = "0" ] && echo "  ok   session-digest default vocabulary misses other languages (expected)" \
                || { echo "  FAIL default vocabulary — wanted 0, got ${cn:-<none>}" >&2; FAIL=1; }
 
 printf '%s\n' '# comment' '' '^(nein|nicht so)\b' > "$CTMP/_AI/config/correction-words.local"
-cn=$(AIOS_DIR="$CTMP/_AI" "$CTMP/_AI/tools/session-digest.sh" --json --transcript "$CTMP/de.jsonl" 2>/dev/null | /usr/bin/jq -r .corrections)
+cn=$(AIOS_DIR="$CTMP/_AI" "$CTMP/_AI/tools/session-digest.sh" --json --transcript "$CTMP/de.jsonl" 2>/dev/null | "$JQ" -r .corrections)
 [ "$cn" = "1" ] && echo "  ok   correction-words.local replaces the default vocabulary" \
                || { echo "  FAIL correction-words.local ignored — wanted 1, got ${cn:-<none>}" >&2; FAIL=1; }
 
@@ -700,9 +759,20 @@ cn=$(AIOS_DIR="$CTMP/_AI" "$CTMP/_AI/tools/session-digest.sh" --json --transcrip
 # default would silently disable every correction signal.
 printf '%s\n' '# only comments here' > "$CTMP/_AI/config/correction-words.local"
 printf '%s\n' '{"type":"user","promptSource":"typed","message":{"role":"user","content":"no, that is wrong"}}' > "$CTMP/en.jsonl"
-cn=$(AIOS_DIR="$CTMP/_AI" "$CTMP/_AI/tools/session-digest.sh" --json --transcript "$CTMP/en.jsonl" 2>/dev/null | /usr/bin/jq -r .corrections)
+cn=$(AIOS_DIR="$CTMP/_AI" "$CTMP/_AI/tools/session-digest.sh" --json --transcript "$CTMP/en.jsonl" 2>/dev/null | "$JQ" -r .corrections)
 [ "$cn" = "1" ] && echo "  ok   an all-comments config keeps the built-in vocabulary" \
                || { echo "  FAIL empty config blanked the vocabulary — wanted 1, got ${cn:-<none>}" >&2; FAIL=1; }
+
+# "don't" counts only as an imperative (L048): a first-person hedge in a discussion is
+# not a correction, but "No, don't …" and "please don't …" still are.
+printf '%s\n' \
+  '{"type":"user","promptSource":"typed","message":{"role":"user","content":"I don'"'"'t think always-on is the criterion, and I don'"'"'t know yet"}}' \
+  '{"type":"user","promptSource":"typed","message":{"role":"user","content":"Fine. Don'"'"'t touch the template"}}' \
+  '{"type":"user","promptSource":"typed","message":{"role":"user","content":"please don'"'"'t send it"}}' \
+  > "$CTMP/hedge.jsonl"
+cn=$(AIOS_DIR="$CTMP/_AI" "$CTMP/_AI/tools/session-digest.sh" --json --transcript "$CTMP/hedge.jsonl" 2>/dev/null | "$JQ" -r .corrections)
+[ "$cn" = "2" ] && echo "  ok   session-digest counts an imperative don't, not an I-don't hedge" \
+               || { echo "  FAIL don't vocabulary — wanted 2, got ${cn:-<none>}" >&2; FAIL=1; }
 
 
 # --- enumerations match reality ----------------------------------------------
@@ -1198,11 +1268,187 @@ sexpect ask   '{"tool_name":"Read","tool_input":{"file_path":"'"$STMP"'/Notes/se
 sexpect ask   '{"tool_name":"mcp__obsidian__vault_read","tool_input":{"path":"Notes/priv.md"}}' "MCP route asks"
 sexpect ask   '{"tool_name":"Read","tool_input":{"file_path":"'"$STMP"'/Journal/day.md"}}' "folder rule asks"
 sexpect allow '{"tool_name":"Read","tool_input":{"file_path":"'"$STMP"'/Notes/plain.md"}}' "unlabelled note allowed"
+sexpect ask   '{"tool_name":"mcp__obsidian__vault_read","tool_input":{"path":"journal/day.md"}}' "folder rule ignores case (APFS)"
 sexpect allow '{"tool_name":"Read","tool_input":{"file_path":"'"$STMP"'/Notes/body-mention.md"}}' "label in the body is not a label"
 sexpect allow '{"tool_name":"mcp__obsidian__vault_read","tool_input":{"path":"Notes/priv.md","targetType":"frontmatter","target":"tags"}}' "frontmatter-only read allowed"
 sexpect allow '{"tool_name":"Read","tool_input":{"file_path":"/etc/hosts"}}' "outside the vault allowed"
 sexpect allow '{"tool_name":"Read","tool_input":{"file_path":"'"$STMP"'/Notes/priv.md"}}' "AIOS_INCLUDE_PRIVATE=1 skips" AIOS_INCLUDE_PRIVATE=1
 sexpect allow 'not json' "fails open on bad input"
+# The vault server's read_note: Claude Code's own approve prompt is the consent (consent = host).
+sexpect ask   '{"tool_name":"mcp__vault__read_note","tool_input":{"path":"Notes/priv.md"}}' "read_note: private asks"
+sexpect ask   '{"tool_name":"mcp__vault__read_note","tool_input":{"path":"Journal/day.md","question":"q"}}' "read_note: folder-private asks"
+sexpect allow '{"tool_name":"mcp__vault__read_note","tool_input":{"path":"Notes/sec.md"}}' "read_note: secret passes (the server refuses it)"
+sexpect allow '{"tool_name":"mcp__vault__read_note","tool_input":{"path":"Notes/plain.md"}}' "read_note: normal note passes"
+# The hook only runs if a matcher sends the tool to it.
+if /usr/bin/python3 - "$HOOKS/settings.json" <<'MPY'
+import json, re, sys
+pre = json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]
+ms = [e["matcher"] for e in pre if any("guard-sensitive-read" in h["command"] for h in e["hooks"])]
+sys.exit(0 if any(re.search(m, "mcp__vault__read_note") for m in ms) else 1)
+MPY
+then echo "  ok   guard-sensitive-read: matcher covers mcp__vault__read_note"
+else echo "  FAIL guard-sensitive-read: matcher misses mcp__vault__read_note" >&2; FAIL=1; fi
+for tool in Bash Grep; do
+  if /usr/bin/python3 - "$HOOKS/settings.json" "$tool" <<'MPY'
+import json, re, sys
+pre = json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]
+ms = [e["matcher"] for e in pre if any("guard-private-shell-read" in h["command"] for h in e["hooks"])]
+sys.exit(0 if any(re.fullmatch(m, sys.argv[2]) or re.search(f"(^|\\|){sys.argv[2]}(\\||$)", m) for m in ms) else 1)
+MPY
+  then echo "  ok   guard-private-shell-read: matcher covers $tool"
+  else echo "  FAIL guard-private-shell-read: matcher misses $tool" >&2; FAIL=1; fi
+done
+
+# --- guard-vault-read-cli: the gateway's shell route asks like the dialog would --------
+# `server.py read <path> --via <reader>` sends a private note somewhere. Readers that keep
+# everything on the machine and away from the model (local_me) pass; the rest ask.
+cp "$HOOKS/hooks/guard-vault-read-cli.sh" "$STMP/_AI/.claude/hooks/"
+SHOOK="$STMP/_AI/.claude/hooks/guard-vault-read-cli.sh"
+SRV='_AI/tools/vault-mcp/server.py'
+bash_json() { printf '{"tool_name":"Bash","tool_input":{"command":%s}}' "$(printf '%s' "$1" | "$JQ" -Rs .)"; }
+sexpect ask   "$(bash_json "$SRV read Notes/priv.md --via claude")"            "cli: private via claude asks"
+sexpect ask   "$(bash_json "$SRV read 'Journal/day.md' --via=cloud_me")"       "cli: folder-private via cloud_me asks"
+sexpect ask   "$(bash_json "cd x && $SRV read \"Notes/sec.md\" --via local_claude --question 'q'")" "cli: secret via local_claude asks"
+sexpect ask   "$(bash_json "$SRV read --via claude Notes/priv.md")"            "cli: options before the path ask"
+sexpect ask   "$(bash_json "cd _AI/tools/vault-mcp && ./server.py read --question q Journal/day.md --via cloud_claude")" "cli: ./server.py after cd asks"
+sexpect allow "$(bash_json "$SRV read Notes/priv.md --via local_me")"          "cli: local_me passes"
+sexpect allow "$(bash_json "$SRV read Notes/plain.md --via claude")"           "cli: normal note passes"
+sexpect allow "$(bash_json "ls Notes/priv.md --via claude")"                   "cli: other commands pass"
+sexpect allow "$(bash_json "$SRV read Notes/priv.md --via claude")"            "cli: AIOS_INCLUDE_PRIVATE=1 skips" AIOS_INCLUDE_PRIVATE=1
+sexpect allow 'not json' "cli: fails open on bad input"
+
+# --- guard-private-shell-read: shell and Grep reads of private notes are denied and
+# redirected to the vault server's read_note, where the approve prompt asks (14 Nov 2026:
+# a session grepped a private weekly note and no gate saw it).
+cp "$HOOKS/hooks/guard-private-shell-read.sh" "$STMP/_AI/.claude/hooks/"
+PHOOK="$STMP/_AI/.claude/hooks/guard-private-shell-read.sh"
+dexpect() { # dexpect <deny|allow> <json> <label> [env...]
+  want=$1; json=$2; label=$3; shift 3
+  out=$(printf '%s' "$json" | env CLAUDE_PROJECT_DIR="$STMP" "$@" "$PHOOK" 2>/dev/null); pgot=$?
+  case "$out" in *'"deny"'*) dec=deny ;; *) dec=allow ;; esac
+  case "$dec:$out" in deny:*read_note*|allow:*) ok=1 ;; *) ok=0 ;; esac
+  if [ "$pgot" -eq 0 ] && [ "$dec" = "$want" ] && [ "$ok" = 1 ]; then
+    echo "  ok   guard-private-shell-read: $label"
+  else
+    echo "  FAIL guard-private-shell-read: $label — wanted $want, got $dec (exit $pgot)" >&2; FAIL=1
+  fi
+}
+bj() { printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":%s}}' "${2:-$STMP}" "$(printf '%s' "$1" | "$JQ" -Rs .)"; }
+gj() { printf '{"tool_name":"Grep","cwd":"%s","tool_input":{"pattern":"x"%s}}' "$STMP" "$1"; }
+dexpect deny  "$(bj 'grep -n sport Notes/priv.md')"                 "bash: grep a private note"
+dexpect deny  "$(bj 'cd Notes && cat priv.md')"                     "bash: cd, then a relative path"
+dexpect deny  "$(bj "cd \"$STMP/Notes\"; grep -n -i -E 'a|b' priv.md")" "bash: cd to an absolute path (the 14 Nov case)"
+dexpect deny  "$(bj 'head -20 priv.md' "$STMP/Notes")"              "bash: relative to the session cwd"
+dexpect deny  "$(bj 'grep -r x Journal')"                           "bash: a folder that is private as a whole"
+dexpect deny  "$(bj 'ls Notes | xargs grep x; sed -n 1,5p Notes/sec.md')" "bash: a secret note later in the command"
+dexpect deny  "$(bj 'cat Notes/priv.md')"                           "bash: private denied when AIOS_INCLUDE_PRIVATE is not 1" AIOS_INCLUDE_PRIVATE=0
+dexpect deny  "$(bj 'cat Notes/sec.md')"                            "bash: secret denied even with AIOS_INCLUDE_PRIVATE=1" AIOS_INCLUDE_PRIVATE=1
+dexpect allow "$(bj 'cat Notes/priv.md')"                           "bash: AIOS_INCLUDE_PRIVATE=1 opens private" AIOS_INCLUDE_PRIVATE=1
+dexpect allow "$(bj 'grep x Notes/plain.md')"                       "bash: a normal note passes"
+dexpect allow "$(bj 'ls -la Notes/priv.md Journal')"                "bash: listing names passes"
+dexpect allow "$(bj 'grep -r x Notes')"                             "bash: a mixed folder passes (known gap)"
+dexpect allow "$(bj 'git log -- Notes/priv.md')"                    "bash: commands that do not print content pass"
+dexpect deny  "$(gj ',"path":"Notes/priv.md"')"                     "grep tool: a private note"
+dexpect deny  "$(gj ',"path":"'"$STMP"'/Journal"')"                 "grep tool: a private folder"
+dexpect allow "$(gj ',"path":"Notes"')"                             "grep tool: a mixed folder passes"
+dexpect allow "$(gj '')"                                            "grep tool: no path passes"
+dexpect allow 'not json'                                            "fails open on bad input"
+
+# --- private-session-pass: one yes opens private notes for the session (16 Nov 2026) ---
+# The pass is written only from what Claude Code records of the user (the answer to a
+# fixed question card, or a typed message), never from anything Claude can supply.
+cp "$HOOKS/hooks/private-session-pass.sh" "$STMP/_AI/.claude/hooks/"
+PASSH="$STMP/_AI/.claude/hooks/private-session-pass.sh"
+SHOOK="$STMP/_AI/.claude/hooks/guard-sensitive-read.sh"
+PASSDIR="$STMP/_AI/tmp/private-pass"
+FQ='Open private notes for this session? (Claude reads them through the vault server; each read is logged. Secret notes stay closed.)'
+qpost() { # qpost <sid> <question> <answer-in-response> [answer-in-input]
+  printf '{"hook_event_name":"PostToolUse","session_id":"%s","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":%s}],"answers":{%s:%s}},"tool_response":{"answers":{%s:%s}}}' \
+    "$1" "$(printf '%s' "$2" | jq -Rs .)" "$(printf '%s' "$2" | jq -Rs .)" "$(printf '%s' "${4:-$3}" | jq -Rs .)" \
+    "$(printf '%s' "$2" | jq -Rs .)" "$(printf '%s' "$3" | jq -Rs .)" | env CLAUDE_PROJECT_DIR="$STMP" "$PASSH" >/dev/null 2>&1
+}
+uprompt() { # uprompt <sid> <prompt>
+  printf '{"hook_event_name":"UserPromptSubmit","session_id":"%s","prompt":%s}' "$1" "$(printf '%s' "$2" | jq -Rs .)" \
+    | env CLAUDE_PROJECT_DIR="$STMP" "$PASSH" >/dev/null 2>&1
+}
+pcheck() { # pcheck <1|0> <sid> <label>
+  if [ -f "$PASSDIR/$2" ]; then have=1; else have=0; fi
+  if [ "$have" = "$1" ]; then echo "  ok   private-session-pass: $3"
+  else echo "  FAIL private-session-pass: $3 — wanted pass=$1, got $have" >&2; FAIL=1; fi
+}
+qpost s1 "$FQ" "Yes, for this session";                   pcheck 1 s1 "yes to the fixed question writes the pass"
+qpost s2 "$FQ" "Just this note";                          pcheck 0 s2 "'Just this note' writes nothing"
+qpost s3 "Show the weather?" "Yes, for this session";     pcheck 0 s3 "the yes label under another question writes nothing"
+qpost s4 "$FQ" "No" "Yes, for this session";              pcheck 0 s4 "a yes only in the tool input writes nothing"
+qpost '../esc' "$FQ" "Yes, for this session"
+if [ -e "$STMP/_AI/tmp/esc" ]; then echo "  FAIL private-session-pass: a bad session id escaped the folder" >&2; FAIL=1
+else echo "  ok   private-session-pass: a bad session id writes nothing"; fi
+uprompt s6 "Open private notes";                          pcheck 1 s6 "typed 'open private notes' writes the pass"
+uprompt s7 "please don't open private notes";             pcheck 0 s7 "a sentence containing the phrase writes nothing"
+uprompt s6 "close private notes.";                        pcheck 0 s6 "typed 'close private notes' removes the pass"
+if grep -q '"event": *"grant"' "$STMP/_AI/databases/private-reads.jsonl" 2>/dev/null; then
+  echo "  ok   private-session-pass: the grant is logged"
+else echo "  FAIL private-session-pass: no grant row in private-reads.jsonl" >&2; FAIL=1; fi
+# The read guard honours the pass, for read_note only, for this session only, for 24 h.
+sexpect allow '{"session_id":"s1","tool_name":"mcp__vault__read_note","tool_input":{"path":"Notes/priv.md"}}' "pass: read_note opens a private note"
+sexpect ask   '{"session_id":"s1","tool_name":"Read","tool_input":{"file_path":"'"$STMP"'/Notes/priv.md"}}' "pass: the Read tool still asks"
+# Ask first (16 Nov live test: a session went straight to read_note, the skill that says to
+# ask was never loaded). Until the fixed question is answered in a session, a private
+# read_note is denied with the question to ask; any answer to it marks the session asked.
+rdecide() { # rdecide <sid> — prints deny|ask|allow for a private read_note in that session
+  out=$(printf '{"session_id":"%s","tool_name":"mcp__vault__read_note","tool_input":{"path":"Notes/priv.md"}}' "$1" \
+    | env CLAUDE_PROJECT_DIR="$STMP" "$SHOOK" 2>/dev/null)
+  case "$out" in *'"deny"'*) echo deny ;; *'"ask"'*) echo ask ;; *) echo allow ;; esac
+}
+rcheck() { # rcheck <want> <sid> <label> [must-contain]
+  got=$(rdecide "$2")
+  out=$(printf '{"session_id":"%s","tool_name":"mcp__vault__read_note","tool_input":{"path":"Notes/priv.md"}}' "$2" | env CLAUDE_PROJECT_DIR="$STMP" "$SHOOK" 2>/dev/null)
+  case "$out" in *"${4:-}"*) has=1 ;; *) has=0 ;; esac
+  if [ "$got" = "$1" ] && [ "$has" = 1 ]; then echo "  ok   ask-first: $3"
+  else echo "  FAIL ask-first: $3 — wanted $1, got $got (text match $has)" >&2; FAIL=1; fi
+}
+rcheck deny  s9  "a session that was not asked is denied, with the question" "Open private notes for this session?"
+qpost s10 "$FQ" "Just this note"
+rcheck ask   s10 "after 'Just this note' the approve card asks per note" "open private notes"
+qpost s11 "$FQ" "No"
+rcheck ask   s11 "after 'No' the approve card still guards each note"
+uprompt s12 "close private notes"
+rcheck ask   s12 "closing the pass counts as asked"
+qpost s8 "$FQ" "Yes, for this session"; touch -t 202001010000 "$PASSDIR/s8"
+rcheck ask   s8  "a pass older than 24 h asks"
+sexpect ask   '{"tool_name":"mcp__vault__read_note","tool_input":{"path":"Notes/priv.md"}}' "no session id: falls back to the approve card"
+# Claude can neither pre-fill the answer nor touch the pass folder.
+PHOOK="$PASSH"
+dexpect2() { # dexpect2 <deny|allow> <json> <label>
+  out=$(printf '%s' "$2" | env CLAUDE_PROJECT_DIR="$STMP" "$PASSH" 2>/dev/null)
+  case "$out" in *'"deny"'*) dec=deny ;; *) dec=allow ;; esac
+  if [ "$dec" = "$1" ]; then echo "  ok   private-session-pass: $3"
+  else echo "  FAIL private-session-pass: $3 — wanted $1, got $dec" >&2; FAIL=1; fi
+}
+FQJ=$(printf '%s' "$FQ" | jq -Rs .)
+dexpect2 deny  '{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":'"$FQJ"'}],"answers":{'"$FQJ"':"Yes, for this session"}}}' "a pre-filled answer is denied"
+dexpect2 allow '{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":'"$FQJ"'}]}}' "the plain question passes"
+dexpect2 deny  '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch _AI/tmp/private-pass/x"}}' "bash naming the pass folder is denied"
+dexpect2 deny  '{"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":"/v/_AI/tmp/private-pass/x","content":"1"}}' "write into the pass folder is denied"
+dexpect2 deny  '{"hook_event_name":"PreToolUse","tool_name":"mcp__obsidian__vault_write","tool_input":{"path":"_AI/tmp/private-pass/x","content":"1"}}' "vault_write into the pass folder is denied"
+dexpect2 allow '{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"/v/_AI/.claude/hooks/x.sh","old_string":"a","new_string":"tmp/private-pass"}}' "editing a file that mentions the folder passes"
+dexpect2 allow '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls -la"}}' "other commands pass"
+dexpect2 allow 'not json' "fails open on bad input"
+# The skill asks the question the hook checks: one wording, in both places.
+if grep -qF "$FQ" "$HOOKS/skills/obsidian/SKILL.md"; then echo "  ok   private-session-pass: the skill asks the hook's exact question"
+else echo "  FAIL private-session-pass: the obsidian skill's question differs from the hook's" >&2; FAIL=1; fi
+# Registered on every event it serves.
+for pair in "PostToolUse AskUserQuestion" "UserPromptSubmit -" "PreToolUse AskUserQuestion" "PreToolUse Bash" "PreToolUse Write" "PreToolUse mcp__obsidian__vault_write"; do
+  set -- $pair
+  if /usr/bin/python3 - "$HOOKS/settings.json" "$1" "$2" <<'MPY'
+import json, re, sys
+ev = json.load(open(sys.argv[1]))["hooks"].get(sys.argv[2], [])
+es = [e for e in ev if any("private-session-pass" in h["command"] for h in e["hooks"])]
+sys.exit(0 if es and (sys.argv[3] == "-" or any(re.fullmatch(e.get("matcher", ".*"), sys.argv[3]) for e in es)) else 1)
+MPY
+  then echo "  ok   private-session-pass: registered for $1 $2"
+  else echo "  FAIL private-session-pass: not registered for $1 $2" >&2; FAIL=1; fi
+done
 rm -rf "$STMP"
 
 # --- guard-collision (cross-session writes) ----------------------------------------
@@ -1356,6 +1602,12 @@ if command -v uv >/dev/null 2>&1 && command -v sqlite3 >/dev/null 2>&1; then
   printf '999999' > "$STMP/s.lock"
   vcheck "a dead run's lock does not block the next index" "indexed" "in progress" "$(vs index)"
   vcheck "an unchanged vault re-indexes nothing" "indexed 0 changed" - "$(vs index)"
+  # Loosening a folder rule (14 Nov 2026: weekly notes became normal) must reach the index:
+  # the label changes, the text did not, so nothing is re-embedded.
+  printf '# no folder rules\n' > "$STMP/_AI/config/sensitivity.local"
+  vcheck "a loosened folder rule relabels without re-indexing" "relabelled 1" "indexed 1 changed" "$(vs index)"
+  vcheck "a relabelled note returns its snippet" "Swimming twice" "[private]" "$(vs search 'swimming')"
+  vcheck "a frontmatter label survives the rule change" "Running personal diary" "anxious" "$(vs search 'anxious')"
   rm "$STMP/v/_NOTES/Road bike.md"
   vcheck "a deleted note leaves the index" "removed 1" - "$(vs index)"
   rm -rf "$STMP"
@@ -1372,12 +1624,13 @@ if command -v uv >/dev/null 2>&1; then
   printf -- '---\ndescription: Hub for ethics notes.\ntags: [AI]\n---\n# Ethics\n[[Deontology|duties]], [[Road bike#Frame]], [[Nowhere]], [[2026-01-01]], ![[api-key-ABCDEFGH12345678WXYZ.txt]] ![[api-key-AAAABBBBCCCCDDDD1111.txt]]\n```\n[[In code]]\n```\n' > "$HTMP/v/_NOTES/Ethics.md"
   printf -- '---\ndescription: Kant and duty ethics.\n---\nDuty. #ai [[#Ai section]] [[Road bike#Ai]] [[Road bike|#AI x]]\n' > "$HTMP/v/_NOTES/Deontology.md"
   printf -- '---\ndescription: An accidental copy.\n---\nDuty again. [[Ideas [shared w A]]] [see [[Road bike]]]\n' > "$HTMP/v/_NOTES/Deontology 1.md"
-  printf -- '---\ndescription: Shared ideas.\n---\nideas\n' > "$HTMP/v/_NOTES/Ideas [shared w A].md"
+  printf -- '---\ndescription: Shared ideas.\n---\nideas \\#AI\n' > "$HTMP/v/_NOTES/Ideas [shared w A].md"
   printf -- '---\ndescription: Bikes.\n---\n# Road bike\n## Frame\nsize 58\n' > "$HTMP/v/_NOTES/Road bike.md"
   printf -- '---\ntitle: Job: offer\n---\nbody\n' > "$HTMP/v/_NOTES/Bad yaml.md"
   printf -- '---\nsensitivity: private\n---\nzeppelin secret text\n' > "$HTMP/v/_NOTES/No desc.md"
   printf 'week\n' > "$HTMP/v/Periodic notes/W01.md"
-  printf 'skip = Periodic notes/*\n' > "$HTMP/_AI/config/vault-health.local"
+  printf -- '---\ntype: opportunity\ndescription: A company in the job database.\n---\nnotes\n' > "$HTMP/v/_NOTES/Acme.md"
+  printf 'skip = Periodic notes/*\nlisted_types = opportunity, recipe\n' > "$HTMP/_AI/config/vault-health.local"
   VH="$HOOKS/../tools/vault-health.py"
   vh() { env AIOS_DIR="$HTMP/_AI" AIOS_VAULT_DIR="$HTMP/v" AIOS_SEARCH_DB="$HTMP/none.db" AIOS_HEALTH_STATE="$HTMP/h.json" "$VH" "$@" 2>&1; }
   hcheck() { # hcheck <label> <must-contain> <must-not-contain|-> <output>
@@ -1398,12 +1651,23 @@ if command -v uv >/dev/null 2>&1; then
   hcheck "rows that read alike after masking are collapsed" "api-key-….txt (×2)" - "$out"
   hcheck "a first run counts orphans without listing them" "Not listed on a first run" "Ethics.md\`" "$(echo "$out" | sed -n '/Orphan/,/^## T/p')"
   hcheck "report --all lists the orphans" "Ethics.md\`" - "$(vh report --all | sed -n '/Orphan/,/^## T/p')"
+  hcheck "a note a Base lists by its type is not an orphan" "Ethics.md\`" "Acme.md" "$(vh report --all | sed -n '/Orphan/,/^## T/p')"
   hcheck "tag case variants are reported" "#ai (1×) vs #AI (1×)" - "$out"
+  hcheck "an escaped hash is not a tag" "#ai (1×) vs #AI (1×)" - "$out"
   hcheck "a heading anchor in a wikilink is not a tag" "Vault health" "#Ai " "$out"
   hcheck "an Obsidian copy is a likely duplicate" "Deontology 1.md\` — same name as _NOTES/Deontology.md" - "$out"
   hcheck "the report never carries note text" "Vault health" "zeppelin" "$out"
   hcheck "a run with nothing new is one line" "nothing new since" "##" "$(vh report)"
   hcheck "missing lists paths for propose.py" "_NOTES/No desc.md" "Bad yaml" "$(vh missing)"
+  # The shipped template sets weekly_review = off (read by the vault-maintenance skill,
+  # not the engine); the engine must still run on it, not choke on the key.
+  cp "$HTMP/_AI/config/vault-health.local" "$HTMP/vh.keep"
+  cp "$HOOKS/../templates/vault-health.template.local" "$HTMP/_AI/config/vault-health.local"
+  hcheck "the shipped template (weekly_review = off) still runs the report" "Vault health" "Traceback" "$(vh report --all)"
+  grep -q '^weekly_review = off$' "$HOOKS/../templates/vault-health.template.local" \
+    && echo "  ok   vault-health: a fresh install keeps findings out of weekly planning" \
+    || { echo "  FAIL vault-health: template must set weekly_review = off" >&2; FAIL=1; }
+  cp "$HTMP/vh.keep" "$HTMP/_AI/config/vault-health.local"
   printf -- '---\ndescription: Bikes.\n---\n# Road bike\n## Frame\nsize 58\n## Wheels\n## Gears\n' > "$HTMP/v/_NOTES/Road bike.md"
   printf -- '---\ndescription: New.\n---\n# Plan\n' > "$HTMP/v/_NOTES/Fresh.md"
   out=$(vh report)
@@ -1473,6 +1737,21 @@ else
 fi
 rm -rf "$PTMP"
 
+# frontmatter-set.py --replace: a value folded over several lines goes as a whole. A replace
+# that swaps only the first line leaves the rest behind as invalid YAML (2026-11-23).
+FTMP=$(mktemp -d); mkdir -p "$FTMP/_AI/tools" "$FTMP/_AI/history" "$FTMP/_AI/tmp" "$FTMP/v/_NOTES"
+cp "$HOOKS/../tools/frontmatter-set.py" "$FTMP/_AI/tools/"; : > "$FTMP/_AI/history/file-log.md"
+printf -- '---\ntags:\n  - a\ndescription: An old one that is\n  folded over\n  three lines.\nlanguage: en\n---\nbody\n' > "$FTMP/v/_NOTES/F.md"
+printf '{"path": "_NOTES/F.md", "description": "New: one"}\n' > "$FTMP/in.jsonl"
+env AIOS_VAULT_DIR="$FTMP/v" python3 "$FTMP/_AI/tools/frontmatter-set.py" \
+  --from-jsonl "$FTMP/in.jsonl" --keys description --reason t --replace >/dev/null 2>&1
+if [ "$(cat "$FTMP/v/_NOTES/F.md")" = "$(printf -- '---\ntags:\n  - a\ndescription: "New: one"\nlanguage: en\n---\nbody')" ]; then
+  echo "  ok   frontmatter-set: replacing a folded value removes its continuation lines"
+else
+  echo "  FAIL frontmatter-set: a folded value left lines behind" >&2; cat "$FTMP/v/_NOTES/F.md" >&2; FAIL=1
+fi
+rm -rf "$FTMP"
+
 # --- prune-session-state (SessionStart housekeeping) ------------------------------
 # Old markers go to the Trash command, young ones and other files stay, and no trash
 # command means nothing is removed (never an rm fallback).
@@ -1508,6 +1787,116 @@ dl AIOS_NOW_HOUR=10 | grep -q 'additionalContext' && echo "  ok   nudge-daily-lo
 rm -f "$DTMP/_AI/tmp/"nudged-daily-*; : > "$DTMP/v/N/D_$(date -v-1d +%Y-%m-%d 2>/dev/null || date -d yesterday +%Y-%m-%d).md"
 [ -z "$(dl AIOS_NOW_HOUR=10)" ] && echo "  ok   nudge-daily-log: note exists, silent" || { echo "  FAIL nudge-daily-log: spoke though the note exists" >&2; FAIL=1; }
 rm -rf "$DTMP"
+
+# --- offer-onboarding (SessionStart offer of the guided setup) ----------------------
+# Speaks on a blank me.md or a pending step; silent on a filled me.md with no progress
+# file (every install from before guided onboarding) and once nothing is pending.
+OTMP=$(mktemp -d); mkdir -p "$OTMP/_AI/.claude/hooks" "$OTMP/_AI/config"
+cp "$HOOKS/hooks/offer-onboarding.sh" "$HOOKS/hooks/lib.sh" "$OTMP/_AI/.claude/hooks/"
+ob() { echo '{"session_id":"s","hook_event_name":"SessionStart"}' | env AIOS_VAULT_DIR="$OTMP" "$@" sh "$OTMP/_AI/.claude/hooks/offer-onboarding.sh"; }
+cp "$HOOKS/../templates/me.template.md" "$OTMP/_AI/me.md"
+ob | grep -q 'guided setup' && echo "  ok   offer-onboarding: blank me.md, offers" || { echo "  FAIL offer-onboarding: blank me.md, said nothing" >&2; FAIL=1; }
+[ -z "$(ob AIOS_UNATTENDED=1)" ] && echo "  ok   offer-onboarding: silent when unattended" || { echo "  FAIL offer-onboarding: spoke in an unattended run" >&2; FAIL=1; }
+printf '# Me\n- **Name:** Someone\n' > "$OTMP/_AI/me.md"
+[ -z "$(ob)" ] && echo "  ok   offer-onboarding: filled me.md, no progress file, silent" || { echo "  FAIL offer-onboarding: spoke on a filled install" >&2; FAIL=1; }
+cp "$HOOKS/../templates/onboarding.template.local" "$OTMP/_AI/config/onboarding.local"
+ob | grep -q 'not started' && echo "  ok   offer-onboarding: all pending, offers to start" || { echo "  FAIL offer-onboarding: all pending, no start offer" >&2; FAIL=1; }
+sed -i.bak 's/^welcome=pending/welcome=done/; s/^about-you=pending/about-you=skipped/' "$OTMP/_AI/config/onboarding.local"
+ob | grep -q "next step is 'vault'" && echo "  ok   offer-onboarding: part-way, offers to continue at the next step" || { echo "  FAIL offer-onboarding: part-way, wrong or no offer" >&2; FAIL=1; }
+sed -i.bak 's/=pending/=skipped/' "$OTMP/_AI/config/onboarding.local"
+[ -z "$(ob)" ] && echo "  ok   offer-onboarding: nothing pending, silent" || { echo "  FAIL offer-onboarding: spoke with nothing pending" >&2; FAIL=1; }
+ob_bad=$(echo 'not json' | sh "$OTMP/_AI/.claude/hooks/offer-onboarding.sh"; echo "rc=$?")
+[ "$ob_bad" = "rc=0" ] && echo "  ok   offer-onboarding: malformed input, fails open" || { echo "  FAIL offer-onboarding: malformed input: $ob_bad" >&2; FAIL=1; }
+rm -rf "$OTMP"
+
+# --- check-notes-api (does the notes API on the port serve THIS vault?) -----------------
+# Install test 2026-12-04: a fresh vault's setup found another open vault on the
+# shared port and offered to configure it. A stub API stands in for Obsidian: it serves the
+# folder named in $NTMP/root and accepts only the key in $NTMP/key, both re-read per request.
+NTMP=$(mktemp -d); mkdir -p "$NTMP/v/_AI/tools" "$NTMP/v/.obsidian/plugins/obsidian-local-rest-api" "$NTMP/other"
+cp "$HOOKS/../tools/check-notes-api.sh" "$NTMP/v/_AI/tools/"
+na() { env AIOS_VAULT_DIR="$NTMP/v" NOTES_API_URL="$1" sh "$NTMP/v/_AI/tools/check-notes-api.sh" >/dev/null 2>&1; echo $?; }
+nacase() { # nacase <want> <url> <label>
+  _g=$(na "$2"); [ "$_g" = "$1" ] && echo "  ok   check-notes-api: $3 (exit $_g)" || { echo "  FAIL check-notes-api: $3 — wanted $1, got $_g" >&2; FAIL=1; }
+}
+cat > "$NTMP/stub.py" <<'NPY'
+import http.server, os, sys
+d = sys.argv[1]
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path == "/":
+            self.send_response(200); self.end_headers(); self.wfile.write(b'{"status":"OK"}'); return
+        if self.headers.get("Authorization") != "Bearer " + open(d + "/key").read().strip():
+            self.send_response(401); self.end_headers(); return
+        p = os.path.join(open(d + "/root").read().strip(), self.path[len("/vault/"):])
+        if not os.path.isfile(p):
+            self.send_response(404); self.end_headers(); return
+        self.send_response(200); self.end_headers(); self.wfile.write(open(p, "rb").read())
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(d + "/port", "w").write(str(s.server_address[1]))
+s.serve_forever()
+NPY
+echo k1 > "$NTMP/key"; echo "$NTMP/other" > "$NTMP/root"
+python3 "$NTMP/stub.py" "$NTMP" & NPID=$!
+for _i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$NTMP/port" ] && break; sleep 0.3; done
+NURL="http://127.0.0.1:$(cat "$NTMP/port" 2>/dev/null)"
+DEAD="http://127.0.0.1:9"   # discard port: nothing answers HTTP there
+nacase 2 "$DEAD" "no plugin here, nothing listening"
+nacase 1 "$NURL" "no plugin here, another vault answers"
+printf '{"port":27124,"apiKey":"k1","insecurePort":27123}\n' > "$NTMP/v/.obsidian/plugins/obsidian-local-rest-api/data.json"
+printf '["obsidian-local-rest-api"]\n' > "$NTMP/v/.obsidian/community-plugins.json"
+nacase 2 "$DEAD" "plugin here, nothing listening"
+nacase 1 "$NURL" "plugin here, same key, another vault's files"
+echo k2 > "$NTMP/key"; echo "$NTMP/v" > "$NTMP/root"
+nacase 1 "$NURL" "another vault answers with a different key"
+echo k1 > "$NTMP/key"
+nacase 0 "$NURL" "this vault answers"
+[ -z "$(ls "$NTMP/v/_AI/tmp" 2>/dev/null)" ] && echo "  ok   check-notes-api: check file removed afterwards" || { echo "  FAIL check-notes-api: left its check file behind" >&2; FAIL=1; }
+# The hook that makes the check mechanical: once per session on success, never cached on failure.
+mkdir -p "$NTMP/v/_AI/.claude/hooks"
+cp "$HOOKS/hooks/guard-notes-api-vault.sh" "$HOOKS/hooks/lib.sh" "$NTMP/v/_AI/.claude/hooks/"
+nh() { # nh <session> -> hook exit code
+  printf '{"session_id":"%s","tool_name":"mcp__obs__vault_write","tool_input":{"path":"n.md"}}' "$1" \
+    | env CLAUDE_PROJECT_DIR="$NTMP/v" NOTES_API_URL="$NURL" "$NTMP/v/_AI/.claude/hooks/guard-notes-api-vault.sh" >/dev/null 2>&1
+  echo $?
+}
+[ "$(nh s1)" = 0 ] && echo "  ok   guard-notes-api-vault: this vault's API is allowed" || { echo "  FAIL guard-notes-api-vault: this vault denied" >&2; FAIL=1; }
+echo k2 > "$NTMP/key"
+[ "$(nh s1)" = 0 ] && echo "  ok   guard-notes-api-vault: checked once per session" || { echo "  FAIL guard-notes-api-vault: re-checked within a session" >&2; FAIL=1; }
+[ "$(nh s2)" = 2 ] && echo "  ok   guard-notes-api-vault: another vault on the port is denied" || { echo "  FAIL guard-notes-api-vault: wrong vault allowed" >&2; FAIL=1; }
+echo k1 > "$NTMP/key"
+[ "$(nh s2)" = 0 ] && echo "  ok   guard-notes-api-vault: a failure is not cached" || { echo "  FAIL guard-notes-api-vault: cached a failure" >&2; FAIL=1; }
+kill "$NPID" 2>/dev/null; wait "$NPID" 2>/dev/null
+rm -rf "$NTMP"
+
+# --- no Templater tags in shipped markdown ----------------------------------------------
+# Templater, with "trigger on new file creation" on, runs every NEW .md file in an open
+# vault as a template, _AI/ included: a clone or an update into such a vault would execute
+# any tag written in prose (onboarding 1b saw a template rewritten to "Invalid date"). So
+# the shipped .md files name the syntax in words. Vault templates ship as .md.template.
+TTAGS=$(cd "$HOOKS/.." && grep -rlF --include='*.md' '<''%' CLAUDE.md README.md CONTRIBUTING.md guide .claude templates setup tests 2>/dev/null)
+[ -z "$TTAGS" ] && echo "  ok   no Templater tags in shipped .md files" || { echo "  FAIL Templater tag in shipped .md (Templater would run it on clone): $TTAGS" >&2; FAIL=1; }
+
+# --- guard-zsh-words (L032: zsh aborts on an unquoted =word or an unmatched glob) ----
+zj() { printf '{"tool_name":"Bash","tool_input":{"command":%s}}' "$(printf '%s' "$1" | jq -Rs .)"; }
+expect 0 hooks/guard-zsh-words.sh "$(zj 'cat a; echo =====; cat b')"
+# 2026-11-16 (third sighting): the separator is quoted in place via updatedInput, with no
+# permissionDecision, so the user's normal permission flow still decides.
+_zo=$(printf '%s' "$(zj 'cat a; echo =====; cat b && printf ==x')" | sh "$HOOKS/hooks/guard-zsh-words.sh" 2>/dev/null)
+[ "$(printf '%s' "$_zo" | jq -r '.hookSpecificOutput.updatedInput.command')" = "cat a; echo '====='; cat b && printf '==x'" ] \
+  && echo "  ok   guard-zsh-words: separator quoted in place" || { echo "  FAIL guard-zsh-words: rewrite wrong: $_zo" >&2; FAIL=1; }
+printf '%s' "$_zo" | jq -e '.hookSpecificOutput | has("permissionDecision") | not' >/dev/null \
+  && echo "  ok   guard-zsh-words: rewrite carries no permission decision" || { echo "  FAIL guard-zsh-words: rewrite sets a permission decision" >&2; FAIL=1; }
+# 2026-11-18 (fourth sighting): the unquoted --include/--exclude glob is quoted in place too.
+_zg=$(printf '%s' "$(zj 'grep -rn x --include=*.sh --exclude=*.tmp . && echo ==')" | sh "$HOOKS/hooks/guard-zsh-words.sh" 2>/dev/null)
+[ "$(printf '%s' "$_zg" | jq -r '.hookSpecificOutput.updatedInput.command')" = "grep -rn x --include='*.sh' --exclude='*.tmp' . && echo '=='" ] \
+  && echo "  ok   guard-zsh-words: include/exclude glob quoted in place" || { echo "  FAIL guard-zsh-words: glob rewrite wrong: $_zg" >&2; FAIL=1; }
+expect 0 hooks/guard-zsh-words.sh "$(zj 'grep --include="*.md" --include=plain.md x')"
+expect 0 hooks/guard-zsh-words.sh "$(zj "echo '====='; grep -rn x --include='*.md' .")"
+expect 0 hooks/guard-zsh-words.sh "$(zj 'python3 -c "print(1 == 1)"; [ "$x" == y ]; a=b')"
+expect 0 hooks/guard-zsh-words.sh 'not json'
+
 
 # --- inject-time (UserPromptSubmit: local time on every prompt, L039) ---------------
 it_out=$(echo '{}' | sh "$HOOKS/hooks/inject-time.sh")
@@ -1597,11 +1986,18 @@ portlint() { # portlint <file>... -> prints file:line: text for each offender
       if ((stmt ~ bsd || stmt ~ gnu) && alt !~ /\|\|/) print FILENAME ":" start ": " stmt
     }' "$@"
 }
-PORT_FILES=$(ls "$HOOKS"/hooks/*.sh "$HOOKS"/../tools/*.sh "$HOOKS"/../setup/*.sh 2>/dev/null)
-# shellcheck disable=SC2086
-POUT=$(portlint $PORT_FILES)
-if [ -z "$POUT" ]; then
-  echo "  ok   portability: no platform-only flag without a fallback"
+# Globs expanded straight into the call, never via a $(ls) string: the old string
+# form word-split on the space in the vault's path, so locally awk opened nothing and the
+# lint passed vacuously (only CI's space-free path checked anything).
+PORT_N=0
+for _pf in "$HOOKS"/hooks/*.sh "$HOOKS"/../tools/*.sh "$HOOKS"/../setup/*.sh; do
+  [ -f "$_pf" ] && PORT_N=$((PORT_N + 1))
+done
+POUT=$(portlint "$HOOKS"/hooks/*.sh "$HOOKS"/../tools/*.sh "$HOOKS"/../setup/*.sh 2>&1)
+if [ "$PORT_N" -lt 10 ]; then
+  echo "  FAIL portability: lint saw only $PORT_N files — globs broken?" >&2; FAIL=1
+elif [ -z "$POUT" ]; then
+  echo "  ok   portability: no platform-only flag without a fallback ($PORT_N files)"
 else
   echo "  FAIL portability: platform-only flag without a || fallback (macOS vs Linux CI):" >&2
   printf '%s\n' "$POUT" | sed 's/^/       /' >&2; FAIL=1
@@ -1635,5 +2031,100 @@ else
   portlint "$PTMP/bad.sh" "$PTMP/good.sh" | sed 's/^/       /' >&2; FAIL=1
 fi
 rm -rf "$PTMP"
+
+# --- jq is found where macOS < 15 has it (Homebrew), never hard-coded to /usr/bin ---
+# Hooks used to call /usr/bin/jq directly. That path exists only on macOS 15+ and Linux;
+# on older macOS every safety gate silently failed open even after `brew install jq`.
+jqhard=$(grep -n '/usr/bin/jq' "$HOOKS"/hooks/*.sh "$HOOKS"/../tools/*.sh "$HOOKS"/../setup/*.sh \
+  | grep -v 'for _j in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq' | grep -v ':[0-9]*:#')
+[ -z "$jqhard" ] && echo "  ok   jq: no script hard-codes /usr/bin/jq outside the fixed lookup list" \
+  || { echo "  FAIL jq: hard-coded /usr/bin/jq:" >&2; echo "$jqhard" >&2; FAIL=1; }
+
+# --- os-update (pull OS updates from the public repo without touching personal files) --
+# A scratch "public repo" and a user's clone of it, with the user's personal commit on top.
+# Isolated git config, so the author's identity and hooks don't leak into the fixture.
+UTMP=$(mktemp -d)
+(
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  ufail() { echo "  FAIL os-update: $1" >&2; exit 1; }
+  uok() { echo "  ok   os-update: $1"; }
+  cd "$UTMP" || exit 1
+  git init -q -b main pub && mkdir pub/tools && cp -p "$HOOKS/../tools/os-update.sh" pub/tools/
+  echo 1.0.0 > pub/VERSION; echo a > pub/skill.md; echo s > pub/shared.md
+  ( cd pub && git add tools VERSION skill.md shared.md && git commit -qm v1 )
+  git clone -q pub user 2>/dev/null
+  ( cd user && git remote rename origin upstream && echo me > me.md && echo mine >> shared.md \
+      && git add me.md shared.md && git commit -qm personal )
+  ( cd pub && echo b >> skill.md && echo 1.1.0 > VERSION && git commit -qam v1.1 )
+  U=user/tools/os-update.sh
+  out=$($U check)
+  case "$out" in *state=available*incoming=1*major=no*) uok "check reports an available update" ;;
+    *) ufail "check: $out" ;; esac
+  out=$($U apply) && [ "$(cat user/me.md)" = me ] && grep -q b user/skill.md \
+    && uok "apply merges the update and leaves personal files alone" || ufail "apply: $out"
+  ( cd pub && echo up >> shared.md && git commit -qam clash )
+  out=$($U check)
+  case "$out" in *both_changed=shared.md*) uok "check names a shipped file both sides changed" ;;
+    *) ufail "check (both changed): $out" ;; esac
+  head=$(git -C user rev-parse HEAD)
+  $U apply >/dev/null; rc=$?
+  [ "$rc" -eq 5 ] && [ "$(git -C user rev-parse HEAD)" = "$head" ] && [ -z "$(git -C user status --porcelain)" ] \
+    && uok "a conflict aborts and leaves the install exactly as it was" || ufail "conflict: rc=$rc"
+  ( cd pub && git reset -q --hard HEAD~1 && echo c >> skill.md && git commit -qam v1.2 )
+  echo x >> user/skill.md
+  $U apply >/dev/null 2>&1; rc=$?
+  [ "$rc" -eq 6 ] && grep -q x user/skill.md \
+    && uok "uncommitted edits in a file the update touches stop it" || ufail "dirty: rc=$rc"
+  git -C user checkout -q skill.md
+  ( cd pub && echo 2.0.0 > VERSION && git commit -qam v2 )
+  case "$($U check)" in *major=yes*) uok "a major bump is flagged (manual steps)" ;; *) ufail "major" ;; esac
+  git -C user remote remove upstream
+  $U check >/dev/null; rc=$?
+  [ "$rc" -eq 3 ] && uok "no upstream remote: says so and changes nothing" || ufail "no-upstream: rc=$rc"
+) || FAIL=1
+rm -rf "$UTMP"
+
+# --- never-read: one command applies every protection, and the gates honour it ---------
+# Phase 3 (7 Dec 2026): a test session improvised the "never read" set and blocked
+# read_note outright, which the search-index exclude already covers.
+echo "== never-read"
+NRT=$(mktemp -d)
+(
+  mkdir -p "$NRT/v/_AI/config" "$NRT/v/_AI/tools" "$NRT/v/_AI/.claude/hooks" "$NRT/v/Clients/a" "$NRT/v/Notes"
+  cp "$ROOT/tools/never-read.py" "$ROOT/tools/vault-search.py" "$ROOT/tools/vault-health.py" "$NRT/v/_AI/tools/"
+  cp "$HOOKS/hooks/guard-private-shell-read.sh" "$HOOKS/hooks/lib.sh" "$NRT/v/_AI/.claude/hooks/"
+  printf 'x\n' > "$NRT/v/Clients/a/record.md"; printf 'x\n' > "$NRT/v/Notes/n.md"
+  printf 'Clients/* = private\n' > "$NRT/v/_AI/config/sensitivity.local"
+  nr() { env AIOS_DIR="$NRT/v/_AI" AIOS_VAULT_DIR="$NRT/v" /usr/bin/python3 "$NRT/v/_AI/tools/never-read.py" "$@" 2>&1; }
+  F=0; nok() { echo "  ok   never-read: $1"; }; nfail() { echo "  FAIL never-read: $1" >&2; F=1; }
+  nr check Clients >/dev/null && nfail "check passes before add" || nok "check reports a fresh folder as missing"
+  nr add Clients/ >/dev/null && nr check Clients >/dev/null && nok "add sets every protection" || nfail "add: $(nr check Clients)"
+  nr add Clients >/dev/null
+  [ "$("$JQ" '[.permissions.deny[] | select(test("Clients"))] | length' "$NRT/v/.claude/settings.local.json")" = 6 ] \
+    && [ "$(grep -c Clients "$NRT/v/_AI/config/search-index.local")" = 1 ] \
+    && [ "$(grep -c Clients "$NRT/v/.claudeignore")" = 1 ] && nok "add twice changes nothing" || nfail "not idempotent"
+  grep -qx 'Clients/\* = secret' "$NRT/v/_AI/config/sensitivity.local" && ! grep -q 'private' "$NRT/v/_AI/config/sensitivity.local" \
+    && nok "a weaker label for the folder is replaced by secret" || nfail "sensitivity: $(cat "$NRT/v/_AI/config/sensitivity.local")"
+  grep -q 'Templates/\*.*Clients/\*' "$NRT/v/_AI/config/vault-health.local" \
+    && nok "an exclude list starts from the tool's own defaults" || nfail "vault-health exclude: $(cat "$NRT/v/_AI/config/vault-health.local")"
+  [ "$(nr list | tr '\n' ' ')" = "Clients " ] && nok "list names the marked folder" || nfail "list: $(nr list)"
+  case "$(nr add _AI; nr add ../x; nr add Notes/n.md; nr add Later)" in
+    *"own folder"*"not a vault-relative"*"a file, not a folder"*"no folder 'Later' yet"*) nok "refuses _AI, paths outside the vault, files; warns on a folder not made yet" ;;
+    *) nfail "bad input accepted" ;; esac
+  out=$(printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":"cat Clients/a/record.md"}}' "$NRT/v" \
+    | env CLAUDE_PROJECT_DIR="$NRT/v" AIOS_INCLUDE_PRIVATE=1 sh "$NRT/v/_AI/.claude/hooks/guard-private-shell-read.sh" 2>/dev/null)
+  case "$out" in *'"deny"'*) nok "a shell read of the folder is denied, even with private notes opted in" ;;
+    *) nfail "shell read passed: $out" ;; esac
+  /usr/bin/python3 - "$NRT/v/_AI/config/search-index.local" <<'NPY' && nok "read_note's exclude list covers the folder" || nfail "search-index exclude misses it"
+import fnmatch, sys
+line = [l for l in open(sys.argv[1]) if l.startswith("exclude")][0]
+globs = [g.strip() for g in line.split("=", 1)[1].split(",")]
+ok = any(fnmatch.fnmatchcase("Clients/a/record.md", g) for g in globs)
+sys.exit(0 if ok and not any(fnmatch.fnmatchcase("Notes/n.md", g) for g in globs) else 1)
+NPY
+  exit $F
+) || FAIL=1
+rm -rf "$NRT"
 
 exit $FAIL

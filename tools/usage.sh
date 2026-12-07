@@ -37,7 +37,8 @@ while [ $# -gt 0 ]; do
 done
 
 [ -d "$DIR" ] || { echo "no transcript directory at $DIR" >&2; exit 1; }
-[ -x /usr/bin/jq ] || { echo "jq not found at /usr/bin/jq" >&2; exit 1; }
+JQ=; for _j in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do [ -x "$_j" ] && { JQ=$_j; break; }; done
+[ -n "$JQ" ] || { echo "jq not found (looked in /usr/bin, /opt/homebrew/bin, /usr/local/bin)" >&2; exit 1; }
 
 # Project dirs are the project path with "/" replaced by "-", so the home prefix is
 # derivable and must not be hardcoded: this file ships in the export as of 2026-09-05,
@@ -60,7 +61,7 @@ collect() {
     proj=$(basename "$pdir")
     if [ -n "$PROJECT" ] && [ "$proj" != "$PROJECT" ]; then continue; fi
     find "$pdir" -name '*.jsonl' -type f | while IFS= read -r f; do
-      /usr/bin/jq -c --arg proj "$proj" --arg f "$f" \
+      "$JQ" -c --arg proj "$proj" --arg f "$f" \
         --argjson wi "$W_IN" --argjson wc "$W_CACHE_CREATE" \
         --argjson wr "$W_CACHE_READ" --argjson wo "$W_OUT" '
         select(.type=="assistant")
@@ -103,15 +104,15 @@ def peak($win):
   peak_5h:        (peak(18000) | round),
   peak_24h:       (peak(86400) | round) }'
 
-ROWS=$(collect | /usr/bin/jq -c -s 'unique_by(.k) | .[]')
+ROWS=$(collect | "$JQ" -c -s 'unique_by(.k) | .[]')
 
 if [ "$MODE" = "json" ]; then
-  printf '%s\n' "$ROWS" | /usr/bin/jq -s "$AGG"
+  printf '%s\n' "$ROWS" | "$JQ" -s "$AGG"
   exit 0
 fi
 
-TOTALS=$(printf '%s\n' "$ROWS" | /usr/bin/jq -s "$AGG")
-get() { printf '%s' "$TOTALS" | /usr/bin/jq -r ".$1"; }
+TOTALS=$(printf '%s\n' "$ROWS" | "$JQ" -s "$AGG")
+get() { printf '%s' "$TOTALS" | "$JQ" -r ".$1"; }
 
 echo "═══ 1. RATE — the block that speaks to session limits ═══"
 echo
@@ -120,7 +121,7 @@ printf '  peak 5h  : %s weighted tokens\n'  "$(get peak_5h)"
 printf '  peak 24h : %s weighted tokens\n'  "$(get peak_24h)"
 echo
 echo "  Busiest windows (when the peaks happened):"
-printf '%s\n' "$ROWS" | /usr/bin/jq -sr '
+printf '%s\n' "$ROWS" | "$JQ" -sr '
   def peakat($win):
     (sort_by(.t)) as $r | ($r | map(.t)) as $t | ($r | length) as $n
     | (reduce range(0;$n) as $k ([0]; . + [ .[-1] + $r[$k].w ])) as $pre
@@ -134,7 +135,7 @@ echo
 echo "═══ 2. PER SESSION — where the spend actually goes ═══"
 echo
 printf '  %-26s %-8s %6s %10s %10s %12s\n' PROJECT DATE TURNS OUTPUT CACHE_CR WEIGHTED
-printf '%s\n' "$ROWS" | /usr/bin/jq -sr --arg hp "$HOME_PREFIX" '
+printf '%s\n' "$ROWS" | "$JQ" -sr --arg hp "$HOME_PREFIX" '
   group_by(.sess) | map({
     proj: (.[0].proj | ltrimstr($hp) | .[0:26]),
     date: (.[0].t | strftime("%Y-%m-%d")),
@@ -158,7 +159,7 @@ echo "  Multipliers are published list ratios, not measured. On a flat subscript
 echo "  the weighted total is a workload figure, not a bill."
 echo
 echo "  Per project:"
-printf '%s\n' "$ROWS" | /usr/bin/jq -sr --arg hp "$HOME_PREFIX" '
+printf '%s\n' "$ROWS" | "$JQ" -sr --arg hp "$HOME_PREFIX" '
   group_by(.proj) | map({p: (.[0].proj | ltrimstr($hp)),
                          w: ([.[].w] | add | round)})
   | sort_by(-.w) | (map(.w) | add) as $tot | .[]

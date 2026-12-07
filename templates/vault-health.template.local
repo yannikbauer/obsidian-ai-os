@@ -10,6 +10,10 @@
 #             default: _AI/*, .obsidian/*, .trash/*, Archive/*, Attachments/*, copilot/*, Templates/*, Excalidraw/*
 # skip        notes whose filenames route them: no description needed, never an
 #             orphan, never a duplicate. default: none
+# listed_types
+#             frontmatter `type` values that a database view (an Obsidian Base)
+#             lists, e.g. opportunity, recipe. Such a note is reachable without a
+#             link, so it is never an orphan. default: none
 # periodic    regex; a broken link whose target matches it points at a date note
 #             that was never created, and is counted, not listed.
 #             default: \d{4}-(?:\d{2}-\d{2}|\d{2}-W\d{2}|W\d{2})
@@ -23,7 +27,16 @@
 #             age in days from which scratch, hook state and sensitive items are
 #             stale. default: 7, 14, 2
 #
+# weekly_review
+#             on|off. Whether "plan my week" shows the health findings. Off on a
+#             fresh install: a newcomer's vault has not adopted the conventions the
+#             check measures (descriptions, links), so the findings are noise until
+#             the user opts in (guided setup, step Extras). A file without the key
+#             (an older install) means on. Asking for a health check works either way.
+#
 # Never exported: your folder names describe your vault.
 #
 # Examples:
 # skip = Periodic notes/*, Transcripts/*
+
+weekly_review = off

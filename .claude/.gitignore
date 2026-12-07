@@ -28,6 +28,7 @@
 !hooks/*.sh
 !skills/**
 !agents/*.md
+!output-styles/*.md
 
 # ...except OS cruft, which `!skills/**` would otherwise re-admit. A later pattern wins,
 # so this has to sit AFTER the whitelist, not with the ignores at the top.

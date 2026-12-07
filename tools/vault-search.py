@@ -290,7 +290,10 @@ def index(full=False):
         cloud = cfg["embedder"] not in LOCAL_EMBEDDERS
         recheck = meta(db, "redact") != REDACT_VERSION  # patterns changed: re-read notes, re-embed only those it alters
 
-        seen, changed, t0, n_chunks = set(), 0, time.time(), 0
+        # Changed label rules: re-read every note once, so a loosened rule reaches the index too.
+        rules_digest = hashlib.sha1(repr(sorted(rules)).encode()).hexdigest()
+        rules_changed = meta(db, "rules") != rules_digest
+        seen, changed, t0, n_chunks, relabelled = set(), 0, time.time(), 0, 0
         stored = {r[0]: r[1:] for r in db.execute("select path, mtime, hash, sensitivity from notes")}
         for rel, p in vault_files(cfg):
             seen.add(rel)
@@ -298,12 +301,19 @@ def index(full=False):
             raw = None
             label_rule = max((lab for g, lab in rules if fnmatch.fnmatchcase(rel, g)), key=LEVEL.get, default="normal")
             old = stored.get(rel)
-            if not recheck and old and old[0] == mtime and (old[2] == "excluded" or LEVEL.get(old[2], 0) >= LEVEL[label_rule]):
+            if not recheck and not rules_changed and old and old[0] == mtime and (old[2] == "excluded" or LEVEL.get(old[2], 0) >= LEVEL[label_rule]):
                 continue  # unchanged file, and no folder rule made it stricter
             raw = p.read_text(errors="ignore")
             digest = hashlib.sha1(raw.encode()).hexdigest()
             body, description, fm_label, tags = parse(raw)
             label = max(label_rule, fm_label if fm_label in LEVEL else "normal", key=LEVEL.get)
+            if (old and old[1] == digest and not recheck and old[2] != label
+                    and "excluded" != old[2] and "secret" not in (old[2], label)
+                    and not (cloud and label != "normal")):
+                # Same text, new label (private <-> normal): the stored chunks stay valid.
+                db.execute("update notes set mtime=?, sensitivity=? where path=?", (mtime, label, rel))
+                relabelled += 1
+                continue
             same = old and old[1] == digest and old[2] == ("excluded" if cloud and label != "normal" else label)
             if same and not (recheck and old[2] != "excluded"
                              and redact(body, label == "secret") + redact(description) != body + description):
@@ -339,8 +349,10 @@ def index(full=False):
             drop_note(db, rel)
         meta(db, "indexed_at", int(time.time()))
         meta(db, "redact", REDACT_VERSION)
+        meta(db, "rules", rules_digest)
         db.commit()
         print(f"indexed {changed} changed note(s) ({n_chunks} chunks), removed {len(removed)}, "
+              f"relabelled {relabelled}, "
               f"{time.time() - t0:.0f}s")
     finally:
         lk.unlink(missing_ok=True)

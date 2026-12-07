@@ -41,6 +41,7 @@ It holds symlinks into the repo, where the real files are:
 | `.claude/skills` | `_AI/.claude/skills` | the skills Claude discovers |
 | `.claude/settings.json` | `_AI/.claude/settings.json` | the model pin and the hook registrations |
 | `.claude/agents` | `_AI/.claude/agents` | the subagents skills delegate to |
+| `.claude/output-styles` | `_AI/.claude/output-styles` | opt-in output styles (Advisor) |
 
 **Why one link per entry, rather than one link to the whole folder.** Because that folder is shared,
 and the OS is not the only thing writing to it. Claude Code drops a per-machine permission
@@ -96,7 +97,8 @@ written at install time instead of committed.
 ├── .claude/
 │   ├── skills        -> ../_AI/.claude/skills          native skill discovery  created by install.sh
 │   ├── settings.json -> ../_AI/.claude/settings.json   model pin + hooks       created by install.sh
-│   └── agents        -> ../_AI/.claude/agents          native subagent discovery  created by install.sh
+│   ├── agents        -> ../_AI/.claude/agents          native subagent discovery  created by install.sh
+│   └── output-styles -> ../_AI/.claude/output-styles   opt-in output styles    created by install.sh
 │
 └── _AI/                    the git repo — everything below here is the OS
     ├── CLAUDE.md               the framework / "soul"                          generic
@@ -109,13 +111,16 @@ written at install time instead of committed.
     ├── config/                 the knobs — one folder, one lifecycle           personal · never exported
     │   ├── leak-patterns.local     identifiers the export scans for
     │   ├── leak-allow.local        literals that are deliberately public
+    │   ├── fingerprint.local       features held back from the export, and words the publish report flags
     │   ├── publish.local           where to publish, and as whom
     │   ├── readonly-zones.local    folders the AI must never write into
     │   ├── correction-words.local  what counts as you correcting the AI
     │   ├── clickup-replace-allow.local  doc pages the AI may rewrite whole
     │   ├── sensitivity.local       folders whose notes are private or secret
     │   ├── search-index.local      what the search index skips, and which folders are third-party
+    │   ├── vault-mcp.local         the gateway's local and zero-retention cloud models, and its local-only notes
     │   ├── vault-health.local      what the health check skips, and its duplicate threshold
+    │   ├── onboarding.local        guided-setup progress, one line per step; fresh installs only
     │   └── README.md               what reads each knob, and how each one degrades
     │
     ├── maps/                   orientation — structure, not content            personal
@@ -126,6 +131,7 @@ written at install time instead of committed.
     ├── integrations/           a file's existence IS the on-switch             personal
     │   ├── calendar.md           role: calendar
     │   ├── clickup.md            role: task-system
+    │   ├── obsidian-tasks.md     role: task-system — the vault itself as the to-do app (checkboxes), no connector
     │   ├── gmail.md              role: mail
     │   ├── macwhisper.md         role: transcription
     │   ├── phone.md              role: phone — the mirror app, modes, start checklist, troubleshooting
@@ -150,10 +156,12 @@ written at install time instead of committed.
     │       ├── job-digest/           job-alert mails scored against the search, plus a market log
     │       ├── meals/                meal-plan logistics: cooked-tracking, calendar slots, suggestions
     │       ├── daily-log/            spoken daily check-in → one structured note; watch rules, summaries
-    │       ├── advisors/             entry point to the prompt-note advisors (life coach, therapist, chef, …)
+    │       ├── advisors/             entry point to the prompt-note advisors (a coach, a chef, …)
     │       ├── finances/             read-only finance snapshots, sheet + advisor-brief upkeep
     │       ├── phone/                drive Android apps through a scrcpy mirror; read-only by default
+    │       ├── onboarding/           guided first-time setup: resumable steps, progress in config/
     │       ├── setup/                configure and health-check integrations
+    │       ├── update/               pull OS updates from the public repo; personal files untouched
     │       ├── retro/                turn a session into lessons, and apply them
     │       ├── usage/                what this account actually spends
     │       └── demo/                 present the OS to someone else
@@ -161,12 +169,18 @@ written at install time instead of committed.
     ├── tools/                  scripts skills call by path; most read-only     generic
     │   ├── session-digest.sh     reduce a transcript to what a retro needs
     │   ├── check-coverage.sh     the enumerations that must match reality
+    │   ├── check-notes-api.sh    does the notes API on the shared port serve THIS vault? (nonce round trip)
+    │   ├── never-read.py         mark a folder "never read": deny rules, secret label, excludes, read-only, .claudeignore
+    │   ├── os-update.sh          check for and merge an OS update from `upstream`; aborts cleanly on a conflict
     │   ├── usage.sh              token usage, read from Claude Code's own logs
     │   ├── macwhisper-live.sh    a recording's transcript, live, from MacWhisper's database
+    │   ├── telegram-push.sh      send-only Telegram message to the user (fallback when n8n is down); secrets in Keychain
+    │   ├── n8n-mcp-headers.sh    headersHelper for the local n8n MCP server: bearer token from Keychain, not from config
     │   ├── phonemirror.sh        check the phone mirror (may `adb connect`); rebuild writes its app bundle
     │   ├── phonemirror-launcher.sh   the mirror's launcher: picks USB or Wi-Fi, execs scrcpy
     │   ├── phonemirror-stub.c        the bundle executable; only execs the launcher
     │   ├── vault-search.py       hybrid search over the notes: local embeddings + keywords, one SQLite file
+    │   ├── vault-mcp/            the vault gateway: search over MCP, and a consent dialog for who reads a private note
     │   ├── vault-health.py       vault maintenance: read-only report on frontmatter, descriptions, links, tags, duplicates
     │   ├── vault-health-weekly.sh  the unattended weekly run: report + description proposals into tmp/health/
     │   ├── advisor-stub.py       builds an advisor's paste-ready Claude project stub from its prompt note
@@ -178,6 +192,7 @@ written at install time instead of committed.
     │
     ├── tests/                  fixtures for every hook, gate and script        generic
     │   ├── run.sh                every hook and gate, including malformed input
+    │   ├── e2e-install.sh        a newcomer's install into a throwaway vault; --claude runs the guided setup headless
     │   └── fixtures/             recorded transcripts the usage fixtures read
     │
     ├── history/                append-forever, fully tracked                   personal
@@ -193,7 +208,8 @@ written at install time instead of committed.
     │   └── working-notes/        one file per in-flight roadmap item
     │
     ├── templates/              skeletons for scaffolding and sharing           generic
-    │   └── integrations/         one per tool pack that ships a template
+    │   ├── integrations/         one per tool pack that ships a template
+    │   └── vault/                note templates onboarding copies into your vault on a yes (.md.template, so Templater never runs them here; shipped .md files name its tags in words, tests check)
     ├── setup/                                                                  generic
     │   ├── install.sh            root glue, scaffolding, and a self-check
     │   ├── export.sh             clean shareable copy + leak check
@@ -232,14 +248,16 @@ safe to re-run:
 | `history/lessons.md` | template | the learning ledger — what the OS has been taught. **Yours starts empty.** Comments across this repo cite lessons as `L001`, `L006` and so on: those are entries from the author's ledger, kept as the *reason* a rule or a test exists. They are provenance, not a cross-reference you can follow — read the sentence around them, not the id. |
 | `docs/README.md` | template | creates the folder and says what it is for |
 | `tmp/README.md` | template | `tmp/` is gitignored, so the folder needs creating |
-| `config/leak-patterns.local`, `config/leak-allow.local` | templates | your identifiers |
+| `config/leak-patterns.local`, `config/leak-allow.local`, `config/fingerprint.local` | templates | your identifiers, and what of your own setup stays private |
 | `config/readonly-zones.local` | template | your folder names |
 | `config/publish.local` | template | your destination; ships commented out |
 | `config/correction-words.local` | template | what counts as you correcting the AI; all comments by default, so the built-in English list stays in force |
 | `config/clickup-replace-allow.local` | template | task-system page ids the AI may rewrite in full; empty by default, so every whole-page rewrite is denied |
 | `config/sensitivity.local` | template | folders whose notes are private or secret; all comments by default, so only frontmatter labels count |
 | `config/search-index.local` | template | which folders the search index skips or flags as third-party; all comments by default, so the built-in defaults apply |
+| `config/vault-mcp.local` | template | which local and cloud models the gateway offers for private notes; ships with one local model and no cloud models |
 | `config/vault-health.local` | template | which folders the health check skips, which notes need no description; all comments by default |
+| `config/onboarding.local` | template | guided-setup progress; scaffolded only on a fresh install (blank `me.md`), so an existing install is never offered the newcomer's tour |
 | `integrations/` | — | **empty on purpose**: a file's existence is the on-switch, so a placeholder here would read as a half-configured tool. The `setup` skill writes the real files. |
 
 `databases/` is not created either: the first `tools/vault-search.py index` makes it (see

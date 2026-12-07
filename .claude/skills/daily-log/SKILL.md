@@ -38,7 +38,7 @@ only if they ask.
   from the source the map names. A failed fetch leaves them empty and is mentioned only in the
   readback; it never blocks the check-in.
 - **Watch fields** (the map's Tier 4), when a wearable integration exists
-  (`integrations/freddy.md`): one `query_metrics` call per Garmin date the map's date rule
+  (its `integrations/` file names it): one metrics query per watch date the map's date rule
   needs (D for day fields, D+1 for night fields), before the opening message. Offer the
   measured sleep in the opening or the follow-up as a suggestion for `sleep_h` ("watch says
   7.6 h, right?"); never fill a rating from it. Missing night data → the integration's
@@ -69,8 +69,11 @@ short form.
   per the map's rule, and say which number you picked.
 - Tier 2 is extracted only, **never asked**. Not mentioned → empty.
 - **Missing Tier 1 → one follow-up message**, all missing items in it, compact, grouped as the
-  map's quick sweep if it has one, e.g. "Night: woke up? anything taken? · Day: time outside,
-  caffeine?". Never ask one field per turn.
+  map's quick sweep if it has one, e.g. "Night: woke up (count)? anything taken? · Day: time
+  outside (min), caffeine (cups)?". Never ask one field per turn.
+- **Every item carries its unit or scale in parentheses**, taken from the map's field table:
+  in the opening, the follow-up and the readback alike, e.g. "mood (1–10)", "sleep quality
+  (1–10)", "steps (count)", "run (min)", "morning light (yes/no)". Never a bare number.
 - A Tier 2 field the map marks with an "ask it when" condition may join that follow-up when
   its condition holds (e.g. what helped after a bad night). Nothing else in Tier 2 is asked.
 - **Guess and sign off** for the fields the map marks as guessable: when the user didn't say,
@@ -114,7 +117,7 @@ survives the window:
   watch fields and the weather are filled. Ratings and everything he would have said stay
   empty. Never guess a rating.
 - `place`: from the calendar for that day, else the nearest note's place. Say which in the
-  readback ("Fri, Sat: watch-only, place berlin from the calendar").
+  readback ("Fri, Sat: watch-only, place from the calendar").
 - No body sections, no rotating question.
 - Never touch an existing note here; that's update mode, on his word.
 - If he later logs one of those days, it's update mode: fill the empty fields and set
@@ -141,11 +144,12 @@ schema silently.
 
 When the planning or review flow calls this skill: run
 `_AI/tools/daily-log-stats.py week` (last full week, or `--week YYYY-Www`) and give the map's
-one-line summary (averages of the outcome fields, days logged). Outcome averages only:
+one-line summary (averages of the outcome fields, each with its rated days, then the note count). Outcome averages only:
 no substance or relationship fields in this line. Then the map's weekly blind-spot scan: last
 week's weekly note and calendar against the log's fields, up to two candidate factors, each
 with where it was seen. If the wearable window holds days without a note, offer the catch-up
 (step 6a) as one line; write on a yes.
+
 
 ## Summary (every two weeks, and on request)
 
@@ -168,10 +172,25 @@ through the `advisors` skill). Which fields count as sensitive or pre-registered
 
 The 09:00 task starts a session with this skill. Nobody may be there yet:
 
-- Do step 1, send a push notification ("Daily check-in: how was yesterday?") if the tool is
-  available, then post the opening message (step 2) and **wait**. Don't write anything
-  before the user answers.
+- Do step 1, then ring the doorbell, then post the opening message (step 2) and **wait**.
+  Don't write anything before the user answers.
+- **Doorbell** (one message, first route that works, stop there):
+  1. the n8n MCP tool `telegram_push` (`mcp__n8n__telegram_push`, load via ToolSearch if
+     deferred) — fails when n8n/Docker is not running;
+  2. `_AI/tools/telegram-push.sh "<text>"` — the direct fallback, same bot, same chat;
+  3. the Claude-app push notification tool, if available.
+
+  Text: `☀️ Daily check-in ready: how was yesterday? Answer in the Claude session.` Plain
+  text, no Markdown characters (`_ * [ \``). **Never put log content in it** (mood, sleep,
+  people, substances, anything the user said): Telegram is not end-to-end encrypted. If all
+  three routes fail, say so in one line in the session and carry on.
 - If a note for the day already exists and is complete, say so in one line and stop.
+- **Reaching it from the phone.** The run can't switch Remote Control on for itself
+  (unattended). From any attended session the user asks to ("turn on Remote Control for
+  today's check-in"): find it with `list_sessions` (title *Daily check-in*, today), wake it
+  with `send_message`, then `set_remote_control` on its id. Without the wake it is refused
+  ("requires an active session"). Alternative: do the check-in in the attended session
+  itself, and tell the scheduled one to stand by and write nothing (L049).
 - Unattended, Read on a daily note is refused (the privacy guard needs a person to
   approve it). For the completeness check and the 14-day context use
   `_AI/tools/daily-log-stats.py table --since <D-14>`; read the notes themselves once

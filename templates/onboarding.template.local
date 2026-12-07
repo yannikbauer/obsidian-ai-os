@@ -1,0 +1,16 @@
+# Guided setup progress. One line per step: <step>=pending|done|skipped.
+# Written by the onboarding skill after each step; read by it to resume ("continue setup")
+# and by the SessionStart hook offer-onboarding.sh, which offers the guided setup while
+# any step is pending and stays silent once none is.
+#
+# install.sh scaffolds this file only on a fresh install (me.md still the template).
+# To run the guided setup again later, set a step back to pending, or say "continue setup".
+# Never exported: it describes your install.
+welcome=pending
+about-you=pending
+vault=pending
+weekly-rhythm=pending
+tools=pending
+backup=pending
+extras=pending
+tour=pending

@@ -1,5 +1,5 @@
 #!/bin/sh
-# PreToolUse (Read, vault_read): asks before a note marked
+# PreToolUse (Read, vault_read, the vault server's read_note): asks before a note marked
 # private or secret is opened. Asks, never denies: the label exists so private text
 # does not reach a cloud model *unwatched* (batch jobs, digests, a search for something
 # else), not to keep the owner out of their own notes (roadmap #8, #11).
@@ -32,31 +32,32 @@ case "$p" in
   *) rel=$p ;;                        # MCP route: already vault-relative
 esac
 case "$rel" in *.md) ;; *) exit 0 ;; esac
-abs="$VAULT/$rel"
 
-rank() { case "$1" in secret) echo 2 ;; private) echo 1 ;; *) echo 0 ;; esac; }
-label=""
+label=$(note_label "$rel")
 
-RULES="$AIOS_DIR/config/sensitivity.local"
-if [ -f "$RULES" ]; then
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in ''|\#*) continue ;; esac
-    pat=$(printf '%s' "${line%%=*}" | sed 's/[[:space:]]*$//; s/\*\*/*/g')
-    lab=$(printf '%s' "${line#*=}" | tr -d '[:space:]')
-    # $pat is deliberately unquoted: in `case`, that makes it a glob.
-    case "$rel" in $pat) [ "$(rank "$lab")" -gt "$(rank "$label")" ] && label=$lab ;; esac
-  done < "$RULES"
-fi
-
-if [ -f "$abs" ]; then
-  # Frontmatter only: the first block between --- lines, at most 80 lines in.
-  fm=$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} NR>1 {print} NR>80 {exit}' "$abs" 2>/dev/null \
-    | sed -n 's/^sensitivity:[[:space:]]*["'\'']*\([a-z]*\).*/\1/p' | head -1)
-  [ "$(rank "$fm")" -gt "$(rank "$label")" ] && label=$fm
+# The vault server's read_note (consent = host): this prompt is the consent. Secret notes
+# pass, because the server refuses them to Claude whatever is approved here.
+# A session pass (private-session-pass.sh) answers for the whole session: under 24 h old,
+# for this session id only, and for read_note only.
+# Until the session has answered the pass question, a private read_note is sent back to
+# ask it: the skill that says so loads on demand, and a live test on 16 Nov showed a
+# session going straight to read_note. Not traced as a deny: it is a step, not a violation.
+if [ "$(field '.tool_name')" = mcp__vault__read_note ]; then
+  [ "$label" = private ] || exit 0
+  sid=$(field '.session_id')
+  case "$sid" in ''|*[!A-Za-z0-9_-]*) ;; *)
+    [ -n "$(find "$PRIVATE_PASS_DIR/$sid" -mmin -1440 2>/dev/null)" ] && exit 0
+    if [ -z "$(find "$PRIVATE_PASS_DIR/asked-$sid" -mmin -1440 2>/dev/null)" ]; then
+      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":%s}}\n' \
+        "$(printf 'Private note: %s. Before the first private read of a session, ask the user with AskUserQuestion, one question, exactly this text and no pre-filled answers: "%s" Options: "Yes, for this session" / "Just this note" / "No". Then retry read_note (on "No", answer from the search pointers instead). If you cannot ask (no AskUserQuestion here), do not read the note; say a private note matched.' "$rel" "$PRIVATE_PASS_Q" | "$JQ" -Rs .)"
+      exit 0
+    fi ;;
+  esac
+  ask "Private note: $rel. Approve to let Claude read it through the vault server (the read is logged). Deny to keep it closed. To stop asking for this session, answer yes when Claude asks to open private notes, or type: open private notes"
 fi
 
 case "$label" in
   secret)  ask "Sensitive note ($label): $rel holds credentials or account numbers. Opening it sends its content to the model. Approve only if you mean to read it now; set AIOS_INCLUDE_PRIVATE=1 for a session that should read private notes without asking." ;;
-  private) ask "Sensitive note ($label): $rel is marked private. Opening it sends its content to the model. Approve to read it; set AIOS_INCLUDE_PRIVATE=1 for a session that should read private notes without asking." ;;
+  private) ask "Sensitive note ($label): $rel is marked private. Opening it sends its content to the model. Approve to read it; set AIOS_INCLUDE_PRIVATE=1 for a session that should read private notes without asking. To have a local or zero-retention model read it instead, deny and use mcp__vault__read_note." ;;
 esac
 exit 0

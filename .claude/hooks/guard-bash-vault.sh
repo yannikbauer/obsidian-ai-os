@@ -45,7 +45,10 @@ fi
 # Mutating shapes. `2>&1` is excluded by requiring the character after the redirect
 # to be something other than `&` -- a `>` is not a write (session-digest, 2026-09-07).
 if printf '%s' "$cmd" | grep -qE '(^|[^0-9A-Za-z_])(rm|mv|cp|tee|truncate|dd|install|touch|mkdir)[[:space:]]|(sed|perl|ruby)[[:space:]]+[^|]*-i|>>?[[:space:]]*[^&[:space:]=]'; then
-  ask "This Bash command names '$zone_hit', a read-only zone from _AI/config/readonly-zones.local, and looks like it modifies something. guard-vault-write.sh cannot inspect shell commands, so this is a coarse check that asks rather than guesses. If the command only READS from that folder, or touches an unrelated path that happens to share the name, allow it. If it writes into the zone, it should not run."
+  # The reason is shown to the user in the permission prompt, so it is written for
+  # someone who has never seen this file (Phase 1 install test: the old text named
+  # hooks and config paths). The technical detail stays in this file's comments.
+  ask "Protected folder: this command mentions '$zone_hit', a folder marked as protected (the assistant must not change files there), and it looks like it could change files. Allow it only if you're sure it just reads from there, or the name match is a coincidence. If unsure, choose No. (Protected folders are listed in _AI/config/readonly-zones.local.)"
 fi
 
 exit 0

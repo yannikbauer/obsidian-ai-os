@@ -1,0 +1,34 @@
+---
+tags:
+  - weekly
+---
+# Week <% moment(tp.file.title, "GGGG-[W]WW").format("W") %>: <% moment(tp.file.title, "GGGG-[W]WW").format("D MMM") %> – <% moment(tp.file.title, "GGGG-[W]WW").add(6, "days").format("D MMM YYYY") %>
+
+← [[<% moment(tp.file.title, "GGGG-[W]WW").subtract(1, "week").format("GGGG-[W]WW") %>]] · [[<% moment(tp.file.title, "GGGG-[W]WW").add(1, "week").format("GGGG-[W]WW") %>]] →
+
+## Focus
+-
+
+## Week plan
+- **Mon:**
+- **Tue:**
+- **Wed:**
+- **Thu:**
+- **Fri:**
+- **Weekend:**
+
+## Tasks
+- [ ]
+
+## Open tasks
+```tasks
+not done
+path does not include Templates
+sort by due
+limit 20
+```
+
+## Looking back
+- What went well:
+- What was hard:
+- What to change next week:

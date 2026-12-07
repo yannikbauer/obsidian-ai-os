@@ -102,7 +102,8 @@ week: YYYY-Www
 period: YYYY-MM-DD → YYYY-MM-DD
 last_checked: YYYY-MM-DD HH:MM
 sources: <n threads read>
-archived: <n archived> / kept: <n kept in inbox>
+archived: <n archived>
+kept: <n kept in inbox>
 ---
 # Newsletter Digest YYYY-Www
 << [[Newsletter Digest <week-2>|Week before]] < [[Newsletter Digest <week-1>|Previous week]] | [[Newsletter Digest <week+1>|Next week]] > [[Newsletter Digest <week+2>|Week after]] >>
@@ -146,14 +147,17 @@ inbox, nothing else).
 1. it carries an event, deadline, RSVP or application the user may act on in the next ~10
    days, and the action isn't already on the calendar or in the note's todos as done;
 2. it is one of the user's own registrations or tickets (Luma confirmations and the like);
-3. it lists a job or role that fits the current job search's criteria;
+3. it lists a job or role that fits the criteria of a job search the user has set up (if any);
 4. the reader flagged an injection attempt, couldn't read it fully, or its summary is thin
    enough that the digest may misrepresent it;
 5. something in it is personally addressed rather than broadcast (a reply, a direct invite).
 
 When in doubt, keep: a kept thread costs a glance, a wrongly archived one is missed. Write
 every kept thread's reason into *Digested threads*, and update the frontmatter's
-`archived:` / `kept:` counts. A thread kept on an earlier run is re-checked: once its reason
+`archived:` and `kept:` counts: two separate keys, each a plain number, never on one line.
+Recount `kept:` from the threads still marked ✓ in *Digested threads* on every run, rather
+than adding to the old number: adding to it carried an error forward in W49 (L050)
+(`archived: 2 / kept: 2` is invalid YAML). A thread kept on an earlier run is re-checked: once its reason
 has passed (event over, RSVP done), archive it and change its line to `(archived DD Mon)`.
 
 Archive one thread at a time and record each result; a failed call stays `✓ … kept in inbox:
@@ -198,7 +202,7 @@ edits by now, so it is **edited in place, never rewritten**.
      (W44, 30 Oct). *Digested threads:* append the new ids, update the count.
 5. **Frontmatter + header:** `period` end → today, `last_checked` → the time this update's
    Collect search ran (set it even when nothing new was found), `sources` += new threads read,
-   add `updated: YYYY-MM-DD`, and update the `archived:` / `kept:` counts after step 6. Add
+   add `updated: YYYY-MM-DD`, and update the `archived:` and `kept:` counts (two keys) after step 6. Add
    `· updated DD Mon HH:MM (+N threads)` to the header line.
 6. **Archive** (step 6) for the new threads, plus a re-check of earlier kept ones; then **log**
    the edit in `_AI/history/file-log.md`. End with what was added: new threads, themes that

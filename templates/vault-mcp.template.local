@@ -1,0 +1,30 @@
+# Settings for tools/vault-mcp/server.py, the vault gateway (MCP). Copy to
+# config/vault-mcp.local and adjust. One `key = value` per line; # starts a comment.
+#
+# Local models (Ollama tags), best first. Used for "local model" readers and the only
+# choice for notes labelled secret.
+local_models = qwen3.5:9b-32k
+#
+# Cloud models via OpenRouter, comma-separated `model-id@region|Dialog label`.
+#   @eu   eu.openrouter.ai, Keychain service openrouter-vault-eu  (EU processing)
+#   @zdr  openrouter.ai,    Keychain service openrouter-vault-zdr (any region)
+# Every cloud request asks for zero data retention, whatever the key's workspace allows.
+# Leave empty to offer no cloud reader.
+cloud_models =
+#
+# Notes whose recommended reader is "local model → answer only to me" even when only
+# private (vault-relative globs). Secret notes always are.
+local_only =
+#
+# How an "answer only to me" reaches you: dialog (a second MCP dialog) or file
+# (written to _AI/tmp/private-answers/ and opened in Obsidian).
+answer_channel = dialog
+#
+# Who asks before a private note opens: host (the harness's own approve prompt, raised by
+# guard-sensitive-read.sh; Claude Code only, and Claude is the only reader), form (the MCP
+# client's consent form) or native (a
+# macOS dialog the server shows itself, which no client can answer for you; the Claude
+# desktop app declines an unattended form by itself). consent_wait_min: how long the native
+# dialog waits before "no answer" (default 18, under the 20-min tool timeout).
+consent = form
+# consent_wait_min = 18

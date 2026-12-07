@@ -2,9 +2,10 @@
 # #-comments ignored. Matched against the full file path, so patterns want the
 # leading and trailing */ ... /* form.
 #
-# This file REPLACES the hook's built-in defaults rather than adding to them, so
-# list everything you want blocked. The two below are the defaults; keep them
-# unless you mean to drop them.
+# This file REPLACES the hook's built-in defaults (Archive, Attachments) rather than
+# adding to them. It ships with no active line, so a fresh install blocks nothing:
+# the guided setup (step "Your vault") looks at your folders and proposes which to
+# protect. Uncomment or add lines to protect a folder yourself.
 #
 # Add ` | move-in` after a glob to make that folder an archive: the AI may MOVE a
 # file into it (vault_move, onto a name that does not exist yet), and everything
@@ -12,7 +13,7 @@
 #
 # Never exported: your folder names describe your vault.
 # Keep it in step with the read-only section of maps/vault-map.md.
-*/Archive/*
-*/Attachments/*
-# Add your own, e.g. plugin data folders:
+# Examples:
+# */Archive/* | move-in
+# */Attachments/*
 # */copilot/*

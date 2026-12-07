@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.0 — 2026-12-07
+
+First release meant for people other than its author: install it into your own vault and a guided setup takes you from there.
+
+- Guided setup (onboarding skill): welcome, about you, your vault, a weekly rhythm with its plugins, your tools, a private backup, extras, and a "Start here" note. One short step at a time, each skippable, resumable with "continue setup". The first session after install offers it.
+- Install: a paste-ready prompt to let Claude do it, restart guidance for current Claude Code versions, the public repo set as a fetch-only `upstream` so nothing private can be pushed to it, no read-only zones or weekly vault-health findings until you choose them.
+- Updates: "check for updates" (or /update) says what changed upstream and merges only on your yes; a conflict with your own edits stops it and changes nothing (tools/os-update.sh).
+- Privacy: "never read" folders for other people's confidential records (tools/never-read.py, offered in setup); notes labelled private or secret are read only through the vault server's consent dialog, and shell or Grep reads of them are denied.
+- Obsidian as your to-do app if you have no other; plugins installed through Obsidian's own command line where available; the notes API is used only after it proves it serves this vault.
+- jq is found on macOS versions without /usr/bin/jq, so the safety hooks no longer switch off there.
+- Tests: an end-to-end install test (tests/e2e-install.sh) and many new hook and tool tests.
+
 ## v0.10.0 — 2026-11-12
 
 - Release v0.9.0

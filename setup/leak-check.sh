@@ -28,8 +28,14 @@ set -euo pipefail
 # name as a whole word is fine-grained enough for a commit line, too noisy for a whole repo.
 NAMES=0
 if [ "${1:-}" = "--names" ]; then NAMES=1; shift; fi
+# --fingerprint: REPORT, never fail. Lists the lines that match a `term` in
+# config/fingerprint.local: words that describe a life rather than the software (a city,
+# a job search, a substance). They are legitimate in generic text, so a hit is a question
+# for the reader, not a leak. publish.sh runs it on the lines a release adds.
+FINGERPRINT=0
+if [ "${1:-}" = "--fingerprint" ]; then FINGERPRINT=1; shift; fi
 TARGET="${1:-}"
-[ -n "$TARGET" ] || { echo "usage: leak-check.sh [--names] <file-or-directory>" >&2; exit 64; }
+[ -n "$TARGET" ] || { echo "usage: leak-check.sh [--names | --fingerprint] <file-or-directory>" >&2; exit 64; }
 [ -e "$TARGET" ] || { echo "! leak-check: no such path: $TARGET" >&2; exit 64; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,6 +60,29 @@ if [ ! -f "$AI_DIR/CLAUDE.md" ]; then
   echo "! leak-check: cannot locate the _AI root — resolved to '$AI_DIR', which has no CLAUDE.md." >&2
   echo "! Refusing to scan: a wrong path here disables the leak check while still exiting 0." >&2
   exit 3
+fi
+
+FPFILE="$AI_DIR/config/fingerprint.local"
+if [ "$FINGERPRINT" -eq 1 ]; then
+  terms="$( [ -f "$FPFILE" ] && awk '$1 == "term" { sub(/^[ \t]*term[ \t]+/, ""); print }' "$FPFILE" || true )"
+  if [ -z "$terms" ]; then
+    echo "  (--fingerprint: no term lines in config/fingerprint.local — nothing to report)"
+    exit 0
+  fi
+  pat="$(printf '%s\n' "$terms" | paste -sd'|' -)"
+  if [ -d "$TARGET" ]; then
+    hits="$( cd "$TARGET" && grep -rEIni --binary-files=without-match -- "$pat" . 2>/dev/null || true )"
+  else
+    hits="$( grep -EIni --binary-files=without-match -- "$pat" "$TARGET" 2>/dev/null || true )"
+  fi
+  if [ -n "$hits" ]; then
+    echo "  FINGERPRINT: $(printf '%s\n' "$hits" | wc -l | tr -d ' ') line(s) match a term in config/fingerprint.local."
+    echo "  Not a leak by itself. Read each as a stranger who knows your name would:"
+    printf '%s\n' "$hits" | cut -c1-200 | sed 's/^/    /'
+  else
+    echo "  fingerprint: no term matched."
+  fi
+  exit 0
 fi
 
 PATTERNS=()
@@ -162,6 +191,32 @@ if [ -d "$TARGET" ]; then
   if [ -n "$links" ]; then
     echo "  LEAK: symlinks (their targets are invisible to the content scan):" >&2
     printf '%s\n' "$links" >&2
+    LEAKED=1
+  fi
+fi
+
+# --- held-back features --------------------------------------------------------
+# export.sh drops the `path` entries of config/fingerprint.local and cuts the marked
+# regions. A shipped file that still NAMES a dropped file is a half-removed feature: it
+# points at nothing, and it says the feature exists. A marker that survived means the tree
+# did not go through export.sh. Both fail.
+if [ -d "$TARGET" ]; then
+  if [ -f "$FPFILE" ]; then
+    while read -r kind val _; do
+      [ "$kind" = path ] || continue
+      b="$(basename "$val")"
+      refs="$( cd "$TARGET" && grep -rFIn --binary-files=without-match -- "$b" . 2>/dev/null || true )"
+      if [ -n "$refs" ]; then
+        echo "  LEAK: '$b' is held back in config/fingerprint.local, but shipped files name it:" >&2
+        printf '%s\n' "$refs" >&2
+        LEAKED=1
+      fi
+    done < <(grep -vE '^[[:space:]]*(#|$)' "$FPFILE")
+  fi
+  markers="$( cd "$TARGET" && grep -rEIn --binary-files=without-match -- 'PRIVATE:[A-Za-z0-9_-]+ (BEGIN|END)' . 2>/dev/null || true )"
+  if [ -n "$markers" ]; then
+    echo "  LEAK: PRIVATE: region markers left in the tree (it did not go through export.sh):" >&2
+    printf '%s\n' "$markers" >&2
     LEAKED=1
   fi
 fi

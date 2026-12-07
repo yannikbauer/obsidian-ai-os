@@ -35,5 +35,5 @@ DAY=$(yesterday %A)
 mkdir -p "$AIOS_DIR/tmp" 2>/dev/null && : > "$MARK"
 
 MSG="Daily check-in not done yet: no daily-log note for yesterday ($DAY). If the user is here and this is not an unattended scheduled run, offer it once in one line at the top of your first reply (e.g. \"Daily check-in for $DAY? Say the word.\"), then do what they asked. On a yes, run the daily-log skill. Don't raise it again this session."
-/usr/bin/jq -n --arg m "$MSG" '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$m}}'
+"$JQ" -n --arg m "$MSG" '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$m}}'
 exit 0

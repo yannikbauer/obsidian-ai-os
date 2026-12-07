@@ -15,6 +15,15 @@
         ]
       },
       {
+        "matcher": "mcp__.*__vault_(write|append|patch|delete|move|copy)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/guard-notes-api-vault.sh\""
+          }
+        ]
+      },
+      {
         "matcher": "mcp__.*__clickup_(update|create)_document_page$",
         "hooks": [
           {
@@ -37,6 +46,14 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/guard-collision.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/guard-vault-read-cli.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/guard-zsh-words.sh\""
           }
         ]
       },
@@ -63,16 +80,29 @@
         "hooks": [
           {
             "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/guard-private-shell-read.sh\""
+          },
+          {
+            "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/nudge-vault-search.sh\""
           }
         ]
       },
       {
-        "matcher": "Read|mcp__.*__vault_read$",
+        "matcher": "Read|mcp__.*__vault_read$|mcp__vault__read_note$",
         "hooks": [
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/guard-sensitive-read.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Write|Edit|NotebookEdit|AskUserQuestion|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/private-session-pass.sh\""
           }
         ]
       }
@@ -88,6 +118,15 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/guard-collision.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/private-session-pass.sh\""
           }
         ]
       }
@@ -107,6 +146,10 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/nudge-daily-log.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/offer-onboarding.sh\""
           }
         ]
       }
@@ -131,6 +174,10 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/inject-time.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/private-session-pass.sh\""
           }
         ]
       }
@@ -138,7 +185,17 @@
   },
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
-    "allow": [],
+    "allow": [
+      "Bash(python3 _AI/tools/daily-log-stats.py *)",
+      "Bash(python3 tools/daily-log-stats.py *)",
+      "mcp__vault__search",
+      "mcp__claude-in-chrome__find",
+      "mcp__claude-in-chrome__get_page_text",
+      "mcp__claude-in-chrome__tabs_context_mcp",
+      "mcp__claude-in-chrome__read_page",
+      "mcp__terminal__read_terminal",
+      "mcp__computer-use__app_screenshot"
+    ],
     "deny": [],
     "ask": []
   }

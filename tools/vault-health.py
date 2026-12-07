@@ -44,6 +44,7 @@ CONFIG = AI / "config" / "vault-health.local"
 DEFAULTS = {
     "exclude": "_AI/*, .obsidian/*, .trash/*, Archive/*, Attachments/*, copilot/*, Templates/*, Excalidraw/*",
     "skip": "",  # notes that need no description and are not orphans: their filenames route them
+    "listed_types": "",  # frontmatter `type` values a Base lists (opportunity, recipe): never orphans
     "periodic": r"\d{4}-(?:\d{2}-\d{2}|\d{2}-W\d{2}|W\d{2})",  # a broken link to a date note is expected
     "dup_cosine": "0.92",  # bge-m3: yearly series (2018 Goals, 2019 Goals) sit at 0.88
 }
@@ -75,7 +76,7 @@ def load_config():
             if "=" in line:
                 k, v = (s.strip() for s in line.split("=", 1))
                 cfg[k] = v
-    for k in ("exclude", "skip"):
+    for k in ("exclude", "skip", "listed_types"):
         cfg[k] = [g.strip() for g in cfg[k].split(",") if g.strip()]
     return cfg
 
@@ -94,7 +95,7 @@ def strip_code(text):
 
 WIKI = re.compile(r"!?\[\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+?)\]\]")  # a balanced [..] may sit inside: [[Ideas [shared]]]; [[a]]] stays a
 MDLINK = re.compile(r"\]\(([^)\s]+)\)")
-TAG = re.compile(r"(?<![\w&/])#([^\W\d][\w/-]*)")
+TAG = re.compile(r"(?<![\w&/\\])#([^\W\d][\w/-]*)")  # \#word is an escaped hash, not a tag
 HEAD = re.compile(r"^#{1,3}\s+(.+?)\s*#*$", re.M)
 
 
@@ -168,6 +169,7 @@ def scan(cfg, baseline):
     resolve = Resolver(all_files)
     periodic = re.compile(cfg["periodic"])
     findings, inbound, tags, new_baseline, sizes = [], collections.Counter(), collections.defaultdict(collections.Counter), {}, {}
+    listed = set()  # notes a database view lists by their `type`: reachable without a link
     notes = [r for r in all_files if r.endswith(".md")]
     scanned = [r for r in notes if not matches(r, cfg["exclude"])]
 
@@ -188,6 +190,8 @@ def scan(cfg, baseline):
             continue
         skip = matches(rel, cfg["skip"])
         sizes[rel] = len(body)
+        if str(fm.get("type") or "") in cfg["listed_types"]:
+            listed.add(rel)
         if err:
             findings.append(("yaml", rel, err))
         for t in fm_tags(fm) + TAG.findall(WIKI.sub("", strip_code(body))):  # [[#Heading]] is an anchor, not a tag
@@ -211,7 +215,7 @@ def scan(cfg, baseline):
                 new_baseline[rel] = [dh, words, heads]
 
     for rel in scanned:
-        if not matches(rel, cfg["skip"]) and not inbound.get(rel.lower()):
+        if not matches(rel, cfg["skip"]) and rel not in listed and not inbound.get(rel.lower()):
             findings.append(("orphan", rel, ""))
 
     groups = collections.defaultdict(list)

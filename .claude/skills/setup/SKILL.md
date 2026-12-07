@@ -15,7 +15,12 @@ Configures which tools the OS uses. A tool is configured **iff** `_AI/integratio
 ## First run
 
 1. **Probe what is actually reachable.** Run one cheap read per connector — e.g. a calendar list, a task-system workspace/member lookup, a mail label list; the exact tool depends on which connectors are configured. Report what genuinely answered. Do not ask the user which connectors they have; find out.
-2. **Show the menu.** List `_AI/templates/integrations/*.template.md` as the suggested tools, marking which are already reachable and which already have an integration file.
+   **A notes API needs one more check: that it is this vault's.** Every open Obsidian vault
+   running the Local REST API plugin wants the same port, and the first one opened answers
+   for all of them, so "it answered" proves nothing about which vault. Run
+   `tools/check-notes-api.sh` (exit 0 = this vault; 1 or 3 = another vault answers, do not
+   configure it; 2 = no API here). Never configure `integrations/obsidian.md` on anything but 0.
+2. **Show the menu.** List `_AI/templates/integrations/*.template.md` as the suggested tools, marking which are already reachable and which already have an integration file. `obsidian-tasks` needs no connector: it makes the vault itself the task system (checkbox lines in notes), for users with no to-do app; offer it when no task-system answers. Its health check is a disk read.
 3. **For each tool the user picks:** copy its template to `_AI/integrations/<tool>.md`, then populate it by querying the API — real calendar IDs, workspace ID, list and doc IDs. Ask the user only for conventions the API cannot supply.
 4. **Set the headers:** `**Role:** <role>`, `**Verified:** <today> (<what was checked>)`,
    and `**Health check:** <the cheap read you just used to probe it>` — record the

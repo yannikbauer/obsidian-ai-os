@@ -37,7 +37,8 @@ walk without the whitelist has nothing to hold anything to.
 `guard-vault-write.sh` blocks writes into folders you never want the AI touching.
 The list is **configuration, not code**: it lives in `_AI/config/readonly-zones.local`,
 one shell glob per line, and **replaces** the built-in defaults (`Archive/`,
-`Attachments/`) when present. The file sits in `_AI/config/` with the other
+`Attachments/`) when present. A fresh install's copy has no active line, so it protects
+nothing until the guided setup proposes folders from the ones the vault actually has. The file sits in `_AI/config/` with the other
 knobs, so `export.sh` leaves the whole folder behind — your folder names describe your
 vault and do not belong in a shared repo.
 
@@ -90,8 +91,34 @@ reach a cloud model unwatched (a batch job, a digest, a search for something els
 is not there to keep the owner out. The hook reads the frontmatter itself, so nothing of
 the note enters the context before the yes. `AIOS_INCLUDE_PRIVATE=1` in the session's
 environment skips the question; it is an env var because the model cannot set it from
-inside the session. Grep and a Bash `cat` still read past it: this closes the routine
-route, not every route.
+inside the session. It also asks before the vault server's `read_note` (`consent = host`).
+
+**`guard-private-shell-read.sh`** (PreToolUse, Bash and Grep) closes the side doors: a
+content reader (`grep`, `cat`, `sed`, `head`, `python`…) on a private note, or on a folder a
+rule makes private as a whole, is **denied** with a pointer to `mcp__vault__read_note`. So
+every private read goes through one door, one approve prompt and the audit log. It follows
+`cd`. Listing names, folders that mix private and normal notes, a search with no path, and
+commands hidden in variables or `eval` still pass: the route is narrowed, not closed.
+
+**`private-session-pass.sh`** (PostToolUse `AskUserQuestion`, UserPromptSubmit, PreToolUse)
+lets one yes open private notes for a session. It writes `tmp/private-pass/<session_id>` only
+from what Claude Code records of the user: the answer to one fixed question card, or a
+message that is exactly "open private notes" ("close private notes" removes it).
+`guard-sensitive-read.sh` then lets `read_note` through without the prompt, for that session
+and for 24 h at most. Before the question is answered, it denies a private `read_note` with
+the question to ask (any answer marks the session as asked, then the approve card guards
+each note): the skill that says to ask loads on demand, and the first live test went
+straight to `read_note`. As PreToolUse it denies the fixed question with pre-filled answers and
+any call that names the pass folder, so the model cannot grant itself the pass. Every process
+of the user can still write the folder; a command that builds the path on purpose gets past
+the name check. Grants and revokes go to `databases/private-reads.jsonl`.
+
+**`guard-vault-read-cli.sh`** (PreToolUse, Bash) asks the same question on the vault
+gateway's shell route, `tools/vault-mcp/server.py read <path> --via <reader>`, when the
+reader shares the note (`claude`, `local_claude`, `cloud_claude`, `cloud_me`). Over MCP
+the gateway's own dialog asks instead, so this covers only the fallback route. Both hooks
+take the label from `note_label` in `lib.sh`, so they cannot disagree about what is
+private.
 
 ## Search over grep: `nudge-vault-search.sh`, `refresh-search-index.sh`
 
@@ -116,12 +143,23 @@ check-in once. Off unless `maps/daily-log-map.md` carries a
 `<!-- daily-log-note-path: … -->` line (a strftime pattern), so the hook names no folder.
 Once a day (`tmp/nudged-daily-<date>`), not before 07:00. It offers; it runs nothing.
 
+## Guided setup offer: `offer-onboarding.sh`
+
+**`offer-onboarding.sh`** (SessionStart, `startup`) makes the OS speak first on a fresh
+install. It adds one context line asking Claude to offer the guided setup (the
+`onboarding` skill) when `config/onboarding.local` has a step still `pending`, or, with no
+progress file, when `me.md` is still the blank template; once some steps are done it offers
+to continue instead. Silent on an install with a filled `me.md` and no progress file, and
+once every step is done or skipped. `AIOS_UNATTENDED=1` silences it. It offers; it runs
+nothing.
+
 ## Time stamp: `inject-time.sh`
 
 **`inject-time.sh`** (UserPromptSubmit) adds the local date and time to every user message
 as one context line, so time-of-day statements come from the clock, not from the
 conversation (L039). About 25 tokens a prompt; fails open. Surfaces without hooks (Claude
 Desktop projects) are covered by a *Time and date* section in each advisor prompt instead.
+
 
 ## Housekeeping: `prune-session-state.sh`
 
@@ -132,6 +170,26 @@ macOS Trash. Age, not session end, is the signal: Stop fires every turn, and a r
 session needs its markers again. It never uses `rm`; without `/usr/bin/trash` it does
 nothing, and `vault-health.py tmp` still lists the markers. Everything else in `tmp/` is
 the `vault-maintenance` skill's housekeeping, on the user's word.
+
+## Output styles: `output-styles/`
+
+**`output-styles/advisor.md`** (the *Advisor* style) sets a conversational register for
+sessions that are talk rather than building: advisor sessions, reflection, decisions. It
+reads freely, offers writes once at the end instead of mid-conversation, and defers to an
+advisor's prompt note for role and method. It changes tone only; every rule and hook still
+applies. It is opt-in per session (the session's Output style menu, or ask Claude to switch
+it), never the default: it is not set in `settings.json`. Claude Code reads style files when
+a session starts, so a new or edited style reaches only sessions started after the change.
+The vault root's `.claude/output-styles` links here (`install.sh`), like `agents`.
+
+## Right vault on the API port: `guard-notes-api-vault.sh`
+
+Every open vault with the Local REST API plugin wants the same port, and the first one
+opened answers for all of them. Before the first notes-API write of a session this hook
+runs `tools/check-notes-api.sh` (a nonce file written on disk and read back through the
+API). Only this vault's API can return it. On success the answer is cached for the session;
+a failure is not, so opening the right vault later just works. A denial says to use
+Write/Edit instead and is logged as known, so it never asks for a retro.
 
 ## Concurrent sessions: `guard-collision.sh`
 
@@ -158,6 +216,9 @@ Two more rules, both learned by shipping a hook that looked installed and never 
 - **Brace the variable and quote the path**: `"\"${CLAUDE_PROJECT_DIR}/_AI/.claude/hooks/x.sh\""`.
   A vault path containing a space (this one does) splits an unquoted command and it
   **fails silently** — no log line, no warning.
+- **UserPromptSubmit also fires on harness turns.** A background task finishing arrives as
+  a turn and runs every UserPromptSubmit hook, with the notification as the prompt (seen
+  2026-11-14: a prompt hook fired on one). A prompt hook cannot assume a person typed it.
 - **`${CLAUDE_PROJECT_DIR}` is the vault root**, not `_AI/` — in the settings file, which
   is the one place a hook's path has to be written out before `lib.sh` can run.
 

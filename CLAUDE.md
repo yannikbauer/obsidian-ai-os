@@ -53,10 +53,12 @@ Skills contain **generic logic** ("how to operate a task-system's tasks and docs
    metadata, a count of `Write` calls in a session that edited through the shell.
    Before trusting a green result, name what it actually measured.
 
-10. **Find notes by meaning with the search index, not grep.** When
-    `databases/vault-search.db` exists, a "which note was about…" question goes to
-    `tools/vault-search.py search "<question>"` first. Grep stays right for an exact string or a
-    regex. The obsidian skill has the details: output format, private pointers, fallback.
+10. **Pick the route by what you know.** When `databases/vault-search.db` exists: a
+    note you don't know yet ("which note was about…", "when did I last…") goes to the
+    `vault` MCP server's `search` first (CLI fallback: `tools/vault-search.py search`); a
+    note you know (by name, week or date) is read whole, not grepped for guessed keywords;
+    grep is for an exact string or a regex. A private note opens only through `read_note`,
+    which asks for approval; shell and Grep reads of it are blocked. The obsidian skill has the details: output format, private pointers, fallback.
     **Cite what you used:** an answer that draws on vault notes ends with a short *Sources*
     line naming each note and section, so the user can check it (format in the obsidian skill).
 
@@ -66,7 +68,7 @@ Skills contain **generic logic** ("how to operate a task-system's tasks and docs
 - **Snapshot before destructive edits.** Before replacing the content of a task-system doc (some APIs overwrite the whole page), read the current content and save a copy to `_AI/tmp/` first (never a `tmp/` at the vault root). Snapshots are **local working files, gitignored** — the copy on disk is the recovery, not git. Note the limit: a snapshot is a **diff aid, not a guaranteed restore**. Where a page carries rich nodes that flatten to plain markdown on read, restoring the snapshot replays the same flattening (see roadmap #1). Prune snapshots once the edit is confirmed good.
 - **Draft, never send.** Emails are always drafts until the user explicitly confirms sending. Never auto-send.
 - **Confirm before writes; read freely.** Reading the calendar, task system, mail, or the vault needs no permission. Modifying vault notes, creating tasks, or creating/deleting calendar events needs confirmation.
-- **Respect read-only zones.** Never modify Templater `<%* ... %>` blocks, live \`\`\`tasks query blocks, or files in the read-only folders listed in `config/readonly-zones.local` (documented in `maps/vault-map.md`; the `.local` file is what the hook actually enforces).
+- **Respect read-only zones.** Never modify Templater code blocks (its percent-sign tags), live \`\`\`tasks query blocks, or files in the read-only folders listed in `config/readonly-zones.local` (documented in `maps/vault-map.md`; the `.local` file is what the hook actually enforces).
 - **Publishing is never implied.** A commit, a push, or "ship it" is not approval to make
   content public. Publication is irreversible in a way commits are not: a push to a public
   repo enters the platform's public events stream, third parties mirror it, and a later

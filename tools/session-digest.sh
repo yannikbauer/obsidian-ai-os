@@ -30,7 +30,12 @@ MAX_TURN_CHARS=600
 # CONFIGURATION, not code: _AI/config/correction-words.local holds one extended-regex alternative per line
 # and REPLACES the default when present, the same contract config/readonly-zones.local uses.
 # A word list is the wrong thing to hardcode in a file that ships to other people.
-CORRECTION_RE='^(no|nope|not quite|wrong)\b|\b(actually|instead|revert|undo|misread|incorrect|not what i|rather than|you (missed|forgot|misunderstood)|that.s (wrong|not)|don.t |do not )'
+#
+# "don't" / "do not" count only as an imperative: at the start of a turn or clause, or
+# after "please". A bare match also caught first-person hedges ("I don't think…", "I
+# don't know"), which fill dictated discussion, and scored a purely conceptual session
+# as three corrections (L048).
+CORRECTION_RE='^(no|nope|not quite|wrong)\b|\b(actually|instead|revert|undo|misread|incorrect|not what i|rather than|you (missed|forgot|misunderstood)|that.s (wrong|not))|(^|[.!?,;:] +|please )(don.t|do not) '
 CORRECTION_FILE="${AIOS_DIR:-$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)}/config/correction-words.local"
 if [ -f "$CORRECTION_FILE" ]; then
   _re=$(grep -v '^[[:space:]]*#' "$CORRECTION_FILE" 2>/dev/null | grep -v '^[[:space:]]*$' \
@@ -57,7 +62,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -x /usr/bin/jq ] || { echo "jq not found at /usr/bin/jq" >&2; exit 1; }
+JQ=; for _j in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do [ -x "$_j" ] && { JQ=$_j; break; }; done
+[ -n "$JQ" ] || { echo "jq not found (looked in /usr/bin, /opt/homebrew/bin, /usr/local/bin)" >&2; exit 1; }
 
 # --- locate the transcript ---------------------------------------------------
 if [ -z "$TRANSCRIPT" ]; then
@@ -100,7 +106,7 @@ SID="${SESSION:-$(basename "$TRANSCRIPT" .jsonl)}"
 # Newlines become a visible marker so one turn stays one line — every count below is
 # line-based, and a multi-line paste would otherwise read as a dozen separate turns.
 user_turns() {
-  /usr/bin/jq -r '
+  "$JQ" -r '
     select(.type=="user")
     | select(.promptSource == "typed" or .promptSource == "sdk"
              or ((has("promptSource")|not) and (has("toolUseResult")|not) and (.isMeta|not) and (has("sourceToolUseID")|not)))
@@ -114,7 +120,7 @@ user_turns() {
 }
 
 tool_calls() {
-  /usr/bin/jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | .name' \
+  "$JQ" -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | .name' \
     "$TRANSCRIPT" 2>/dev/null
 }
 
@@ -127,7 +133,7 @@ tool_calls() {
 # `2>&1` is a `>`, and without that exclusion every stderr-redirecting READ of an _AI/ path
 # scored as a write (found 2026-09-07; fixture in tests/run.sh).
 framework_writes() {
-  /usr/bin/jq -r 'select(.type=="assistant") | .message.content[]?
+  "$JQ" -r 'select(.type=="assistant") | .message.content[]?
     | select(.type=="tool_use")
     | if (.name=="Write" or .name=="Edit") then (.input.file_path // empty)
       elif .name=="Bash" then
@@ -139,7 +145,7 @@ framework_writes() {
 }
 
 error_results() {
-  /usr/bin/jq -r 'select(.type=="user") | .message.content[]?
+  "$JQ" -r 'select(.type=="user") | .message.content[]?
     | select(.type=="tool_result" and .is_error==true)
     | (.content | if type=="array" then (.[0].text // "") else (. // "") end)
     | gsub("\\s*\n\\s*"; " / ")' \
@@ -160,8 +166,14 @@ n_tools=$(tool_calls | grep -c . || true)
 # file is the only evidence a rule was nearly broken.
 AIOS_DIR="${AIOS_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 denies="$AIOS_DIR/tmp/denies-$SID.log"
-n_deny=0
-[ -f "$denies" ] && n_deny=$(grep -c . "$denies" 2>/dev/null || echo 0)
+n_deny=0; n_known=0
+# A line ending in a "known" tab field came from lib.sh's deny_known(): the guard of a
+# lesson already applied did its job. Listed in the digest, not scored.
+if [ -f "$denies" ]; then
+  n_known=$(grep -c "$(printf '\t')known\$" "$denies" 2>/dev/null) || n_known=0
+  n_deny=$(grep -c . "$denies" 2>/dev/null) || n_deny=0
+  n_deny=$((n_deny - n_known))
+fi
 
 # A deny is on its own sufficient: it means a rule was about to be broken.
 score=$(( n_deny * 2 ))
@@ -172,15 +184,15 @@ score=$(( n_deny * 2 ))
 
 case "$MODE" in
   signals)
-    echo "score=$score denies=$n_deny corrections=$n_corr errors=$n_err framework_writes=$n_fw"
+    echo "score=$score denies=$n_deny corrections=$n_corr errors=$n_err framework_writes=$n_fw known_denies=$n_known"
     exit 0 ;;
   json)
-    /usr/bin/jq -n --arg sid "$SID" --arg path "$TRANSCRIPT" \
+    "$JQ" -n --arg sid "$SID" --arg path "$TRANSCRIPT" \
       --argjson score "$score" --argjson denies "$n_deny" \
       --argjson corrections "$n_corr" --argjson errors "$n_err" \
       --argjson framework_writes "$n_fw" --argjson turns "$n_turns" \
-      --argjson tools "$n_tools" \
-      '{session:$sid, transcript:$path, score:$score, denies:$denies,
+      --argjson tools "$n_tools" --argjson known "$n_known" \
+      '{session:$sid, transcript:$path, score:$score, denies:$denies, known_denies:$known,
         corrections:$corrections, errors:$errors,
         framework_writes:$framework_writes, user_turns:$turns, tool_calls:$tools}'
     exit 0 ;;
@@ -189,7 +201,7 @@ esac
 # --- the digest ----------------------------------------------------------------
 echo "# Session digest — $SID"
 echo
-echo "Teaching signals: score $score (denies $n_deny · corrections $n_corr · errors $n_err · framework writes $n_fw)"
+echo "Teaching signals: score $score (denies $n_deny, known $n_known · corrections $n_corr · errors $n_err · framework writes $n_fw)"
 echo "$n_turns human turns · $n_tools tool calls"
 echo
 echo "## What the human said"
@@ -202,7 +214,7 @@ if [ "$n_corr" -gt 0 ]; then
   printf '%s\n' "$CORRECTIONS" | cut -c1-$MAX_TURN_CHARS | sed 's/^/- /'
   echo
 fi
-if [ "$n_deny" -gt 0 ]; then
+if [ $((n_deny + n_known)) -gt 0 ]; then
   echo "## Hook denials — a rule was nearly broken"
   echo
   sed 's/^/- /' "$denies"

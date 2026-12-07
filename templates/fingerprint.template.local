@@ -1,0 +1,24 @@
+# What the leak check cannot see: a behavioural fingerprint. Names and emails are caught by
+# leak-patterns.local; this file is about the FEATURES you ship, which, read together with
+# the name in LICENSE, describe how you live (a job search, a health log, a therapist).
+# Read by setup/export.sh and setup/leak-check.sh. Never exported.
+#
+# Three kinds of line, one per line; blank lines and #-comments ignored.
+#
+#   path   <path under _AI/>   a file or folder held back from the export. Hook entries in
+#                              .claude/settings.json that run a held-back file go too, and
+#                              the leak check FAILS if a shipped file still names it.
+#   region <tag>               blocks marked in shared files are cut from the export:
+#                                # PRIVATE:<tag> BEGIN   ...   # PRIVATE:<tag> END
+#                              (any comment syntax: <!-- PRIVATE:<tag> BEGIN --> in markdown).
+#                              Marker lines are removed for every tag; content only for
+#                              tags listed here. An unbalanced marker fails the export.
+#   term   <regex>             a word that describes your life rather than the software.
+#                              Report only: publish.sh lists the lines a release ADDS that
+#                              match, and asks you to read them before pushing.
+#
+# Examples -- replace with your own:
+# path   .claude/hooks/my-personal-nudge.sh
+# region my-personal-nudge
+# term   (job|apartment) search
+# term   \bMy City\b

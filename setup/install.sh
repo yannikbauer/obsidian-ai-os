@@ -9,8 +9,10 @@
 #   4. Scaffolds missing personal files from templates/ (never overwrites):
 #      me.md, maps/, history/, docs/, tmp/, and the .local config files
 #      (leak-patterns, leak-allow, readonly-zones, publish), plus an empty
-#      integrations/ for the setup skill to fill
-#   5. Initializes the _AI/ git repo if needed
+#      integrations/ for the setup skill to fill; on a fresh install, the
+#      guided-setup progress file
+#   5. Initializes the _AI/ git repo if needed; if it was cloned from the public
+#      OS repo, renames that remote to `upstream` and makes it fetch-only
 #   6. Verifies its own output and fails loudly if the install is broken
 #
 # Safe to re-run: existing files are left untouched.
@@ -126,20 +128,36 @@ link_into_repo () {  # $1 = path under .claude/, $2 = relative target, $3 = labe
 link_into_repo skills        "../_AI/.claude/skills"        "native skill discovery"
 link_into_repo settings.json "../_AI/.claude/settings.json" "model pin + hooks"
 link_into_repo agents        "../_AI/.claude/agents"        "native subagent discovery"
+link_into_repo output-styles "../_AI/.claude/output-styles" "output styles (e.g. Advisor)"
 
 # --- 4. scaffold missing personal files from templates -----------------------
 scaffold () {  # $1 = template path (relative to _AI), $2 = target (relative to _AI)
+               # $3 = optional note: set only for files the user has to fill in
   local src="$AI_DIR/$1" dst="$AI_DIR/$2"
   if [ -e "$dst" ]; then
     echo "• $2 exists — leaving as is"
   else
     mkdir -p "$(dirname "$dst")"
     cp "$src" "$dst"
-    echo "• scaffolded $2 (fill it in)"
+    # Most scaffolds work as shipped; naming only the ones that need the user keeps a
+    # newcomer from thinking twenty files wait for them (Phase 1 install test).
+    if [ -n "${3:-}" ]; then echo "• created $2 — $3"; else SCAFFOLDED=$((SCAFFOLDED + 1)); fi
   fi
 }
-scaffold "templates/me.template.md"                      "me.md"
-scaffold "templates/vault-map.template.md"               "maps/vault-map.md"
+SCAFFOLDED=0
+# The guided setup's progress file, decided BEFORE me.md is scaffolded: only a fresh
+# install gets it (no me.md yet, or still the blank template). An existing install with a
+# filled me.md is left alone, or every re-run would offer its owner the newcomer's tour.
+# The SessionStart hook offer-onboarding.sh reads it; the onboarding skill fills it in.
+if [ -e "$AI_DIR/config/onboarding.local" ]; then
+  echo "• config/onboarding.local exists — leaving as is"
+elif [ ! -e "$AI_DIR/me.md" ] || grep -Fq '<YOUR NAME>' "$AI_DIR/me.md"; then
+  scaffold "templates/onboarding.template.local"          "config/onboarding.local"
+else
+  echo "• me.md already filled in — no guided setup scheduled (say \"continue setup\" to run it anyway)"
+fi
+scaffold "templates/me.template.md"                      "me.md" "the guided setup fills this in"
+scaffold "templates/vault-map.template.md"               "maps/vault-map.md" "the guided setup fills this in"
 scaffold "templates/workflow-map.template.md"           "maps/workflow-map.md"
 scaffold "templates/advisors-map.template.md"           "maps/advisors-map.md"
 # history/ must exist before the first logged change, or rule 5 fails on first use
@@ -160,6 +178,7 @@ scaffold "templates/working-notes-readme.template.md"     "docs/working-notes/RE
 scaffold "templates/leak-patterns.template.local"        "config/leak-patterns.local"
 scaffold "templates/readonly-zones.template.local"       "config/readonly-zones.local"
 scaffold "templates/leak-allow.template.local"           "config/leak-allow.local"
+scaffold "templates/fingerprint.template.local"          "config/fingerprint.local"
 scaffold "templates/publish.template.local"              "config/publish.local"
 # all-comments by default, so the built-in English vocabulary stays in force until
 # someone actually edits it — but the file exists, which is the only way anyone learns
@@ -170,12 +189,15 @@ scaffold "templates/clickup-replace-allow.template.local" "config/clickup-replac
 scaffold "templates/sensitivity.template.local"           "config/sensitivity.local"
 # all-comments by default: the search index runs on its built-in defaults
 scaffold "templates/search-index.template.local"          "config/search-index.local"
-# all-comments by default: the health check runs on its built-in defaults
+# built-in defaults, except weekly_review = off: findings stay out of weekly planning until opted in
 scaffold "templates/vault-health.template.local"          "config/vault-health.local"
+# one local model, no cloud models: private notes can only be read locally until you add some
+scaffold "templates/vault-mcp.template.local"             "config/vault-mcp.local"
 
 # integrations/ stays EMPTY on purpose: in this framework a file's existence is the
 # on-switch, so a placeholder .md here would read as a half-configured tool. The
 # `setup` skill writes the real files. Create the directory so it is discoverable.
+[ "$SCAFFOLDED" -eq 0 ] || echo "• created $SCAFFOLDED default config/history files (they work as shipped)"
 mkdir -p "$AI_DIR/integrations"
 echo "• integrations/ ready (empty — the setup skill fills it)"
 
@@ -184,6 +206,41 @@ if [ -d "$AI_DIR/.git" ]; then
   echo "• _AI git repo already initialized"
 else
   ( cd "$AI_DIR" && git init -q && echo "• git init in _AI/" )
+fi
+
+# A clone of the public OS repo arrives with that repo as `origin`. Left there, a later
+# `git push` would aim the user's private files (me.md, maps, history) at a public
+# project. So the public repo becomes `upstream`, used for fetching updates only, and its
+# push URL is set to a value no push can reach. `origin` is left free for the user's own
+# private backup. Matched by repo name on github.com, never by owner: a fork keeps the
+# name. An `origin` that points anywhere else is the user's own and is not touched.
+PUBLIC_REPO_NAME="obsidian-ai-os"
+NO_PUSH="DISABLED-upstream-is-the-public-OS-repo-fetch-only"
+is_public_url() {
+  case "$1" in
+    *github.com[:/]*/"$PUBLIC_REPO_NAME"|*github.com[:/]*/"$PUBLIC_REPO_NAME".git|*github.com[:/]*/"$PUBLIC_REPO_NAME"/) return 0 ;;
+  esac
+  return 1
+}
+_origin=$(cd "$AI_DIR" && git remote get-url origin 2>/dev/null || true)
+_upstream=$(cd "$AI_DIR" && git remote get-url upstream 2>/dev/null || true)
+if [ -n "$_origin" ] && is_public_url "$_origin"; then
+  if [ -n "$_upstream" ]; then
+    echo "! origin points at the public OS repo, and an 'upstream' remote already exists."
+    echo "!   Not changed. Check with: git -C \"$AI_DIR\" remote -v"
+  else
+    ( cd "$AI_DIR" && git remote rename origin upstream \
+        && git remote set-url --push upstream "$NO_PUSH" ) \
+      && echo "• renamed remote origin -> upstream (the public OS repo; fetch-only, pushing is disabled)"
+  fi
+elif [ -n "$_upstream" ] && is_public_url "$_upstream"; then
+  _push=$(cd "$AI_DIR" && git remote get-url --push upstream 2>/dev/null || true)
+  if [ "$_push" = "$NO_PUSH" ]; then
+    echo "• upstream is the public OS repo, fetch-only — leaving as is"
+  else
+    ( cd "$AI_DIR" && git remote set-url --push upstream "$NO_PUSH" ) \
+      && echo "• disabled pushing to upstream (the public OS repo)"
+  fi
 fi
 
 # The pre-commit check lives in setup/git-hooks/ so it is versioned; .git/hooks/ is not.
@@ -233,10 +290,12 @@ else
   FAILED=1
 fi
 
-if [ -x /usr/bin/jq ]; then
-  echo "  ok   jq present at /usr/bin/jq"
+JQ=; for _j in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do [ -x "$_j" ] && { JQ=$_j; break; }; done
+if [ -n "$JQ" ]; then
+  echo "  ok   jq present at $JQ"
 else
-  echo "  FAIL /usr/bin/jq missing — hooks fail open, so the safety gates will not enforce" >&2
+  echo "  FAIL jq missing — the safety checks need it and switch themselves off without it." >&2
+  echo "       On macOS 14 or older: install Homebrew (brew.sh), then run: brew install jq" >&2
   FAILED=1
 fi
 
@@ -273,8 +332,18 @@ echo "  all checks passed."
 
 echo
 echo "Done. Next:"
-echo "  - fill in _AI/me.md, _AI/maps/vault-map.md if freshly scaffolded"
-echo "  - start a session and run the 'setup' skill to configure your tools (writes _AI/integrations/)"
-echo "  - optional: advisors (Claude projects backed by the vault) start from"
-echo "    templates/advisor-prompt.template.md; ask the 'advisors' skill to add one"
-echo "  - cd \"$VAULT_DIR\" && claude   # start a session"
+if [ -f "$AI_DIR/config/onboarding.local" ] && grep -q '=pending' "$AI_DIR/config/onboarding.local"; then
+  echo "  Start Claude in your vault. If Claude is already open, quit it (ctrl+c twice)"
+  echo "  and start it again from the shell prompt, so it loads what was just installed."
+  echo "  (/restart is not enough: it resumes the old session.) It will offer a short guided"
+  echo "  setup: about you, your notes, your tools. Say yes, or later say \"continue setup\"."
+  echo "  On a Pro plan, spread the setup over two or three sittings."
+  echo
+  echo "    cd \"$VAULT_DIR\" && claude"
+else
+  echo "  - start a session (restart Claude if it is open, so it loads this install):"
+  echo "      cd \"$VAULT_DIR\" && claude"
+  echo "  - say \"set up my tools\" to configure your tools, or \"continue setup\" for the guided setup"
+  echo "  - optional: advisors (Claude projects backed by the vault) start from"
+  echo "    templates/advisor-prompt.template.md; ask the 'advisors' skill to add one"
+fi

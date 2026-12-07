@@ -27,8 +27,8 @@ If the computer stays awake and reachable, the phone can do more than read copie
 
 ## Why the vault, not the project, is the master
 
-A Claude Desktop project is a good home for a long-running advisor (a coach, a therapist
-persona, a chef, a financial advisor) because it is on the phone too. Used on its own, it
+A Claude Desktop project is a good home for a long-running advisor (a coach, a chef, a
+financial advisor) because it is on the phone too. Used on its own, it
 has four problems:
 
 - **Its knowledge files go stale.** You upload a note, edit the note, and the project keeps
@@ -37,7 +37,7 @@ has four problems:
   laptop and the other projects never see what it learned.
 - **The phone can't reach the vault.** A linked desktop project can read local files; the
   same project on the phone can't.
-- **Projects can't see each other.** The career coach doesn't know what the therapist
+- **Projects can't see each other.** The coach doesn't know what the financial advisor
   noticed, and nobody connects them.
 
 The fix is to make the **vault the master** and the project a thin front-end for the phone.

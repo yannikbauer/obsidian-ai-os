@@ -14,6 +14,10 @@ model. Settings are in `_AI/config/vault-health.local`. Run the tools directly, 
 
 ## Report
 
+**From the weekly planning only:** if `_AI/config/vault-health.local` has `weekly_review = off`,
+skip the steps below without a word; the user hasn't opted in yet. A missing key means `on`.
+Asked directly ("health check"), always run them.
+
 0. **Check whether this week is already handled.** Read the frontmatter of this week's
    `_AI/tmp/health/<date>.md`. If `status` is `applied` (or `partly applied`), it was dealt with
    in another session: say so in one line ("vault health: applied <applied>, <done>"), show

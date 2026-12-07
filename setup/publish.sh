@@ -216,7 +216,7 @@ README_BASE="$(cd "$AI_DIR" && git log -1 --format=%h -- README.md guide 2>/dev/
 README_DRIFT=""
 if [ -n "$README_BASE" ]; then
   README_DRIFT="$(cd "$AI_DIR" && git log --reverse --format='  %h %s' "${README_BASE}..HEAD" -- \
-                  CLAUDE.md .claude/skills .claude/hooks .claude/agents .claude/settings.json \
+                  CLAUDE.md .claude/skills .claude/hooks .claude/agents .claude/output-styles .claude/settings.json \
                   tools setup templates 2>/dev/null || true)"
 fi
 if [ -n "$README_DRIFT" ]; then
@@ -400,6 +400,23 @@ echo "Changes to publish:"
 git diff --cached --stat
 echo
 
+# --- 3c. fingerprint report -----------------------------------------------------
+# The leak check stops identifiers; it cannot judge what the FEATURES say about the author,
+# whose name is in LICENSE. So list what this release ADDS (the staged diff, CHANGELOG.md included)
+# that matches a `term` in config/fingerprint.local, right before the question below.
+# Report only: the words are often legitimate, and the reader decides (checklist item 9).
+git diff --cached -U0 --no-color | awk '
+  /^\+\+\+ b\// { f = substr($0, 7); next }
+  /^\+/ && !/^\+\+\+/ { print f ": " substr($0, 2) }' > "$WORK/added-lines.txt"
+echo
+echo "Fingerprint report (lines this release adds):"
+FP_OUT="$(bash "$SCRIPT_DIR/leak-check.sh" --fingerprint "$WORK/added-lines.txt")"
+printf '%s\n' "$FP_OUT"
+if [ "$ASSUME_YES" -eq 1 ] && printf '%s' "$FP_OUT" | grep -q 'FINGERPRINT:'; then
+  echo "  ! --yes: these lines were not read by a person. Read them before the next publish."
+fi
+echo
+
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry run — stopping here. Nothing was pushed."
   exit 0
@@ -450,7 +467,11 @@ if [ -n "$LAST_SRC" ] && (cd "$AI_DIR" && git cat-file -e "${LAST_SRC}^{commit}"
           | sed -E 's/#([0-9]+)/item \1/g')"
   if [ -n "$CAND" ]; then
     printf '%s\n' "$CAND" > "$WORK/msg.txt"
-    if bash "$SCRIPT_DIR/leak-check.sh" --names "$WORK/msg.txt" >/dev/null 2>&1; then
+    # Subjects are written for you, so they also carry how you use the OS ("import the
+    # wearable history"). A subject that matches a fingerprint term degrades the message
+    # like a name does: the files are reviewed above, a message is not.
+    if bash "$SCRIPT_DIR/leak-check.sh" --names "$WORK/msg.txt" >/dev/null 2>&1 \
+       && ! bash "$SCRIPT_DIR/leak-check.sh" --fingerprint "$WORK/msg.txt" | grep -q 'FINGERPRINT:'; then
       N="$(printf '%s\n' "$CAND" | grep -c . || true)"
       if [ "$N" -eq 1 ]; then
         # One change: let it BE the subject, so `git log --oneline` is readable.
@@ -460,7 +481,7 @@ if [ -n "$LAST_SRC" ] && (cd "$AI_DIR" && git cat-file -e "${LAST_SRC}^{commit}"
         BODY="$(printf '%s\n' "$CAND" | sed 's/^/- /')"
       fi
     else
-      echo "  (commit subjects held a personal token — using the plain message;"
+      echo "  (commit subjects held a personal token or fingerprint term — using the plain message;"
       echo "   the published FILES are unaffected, only this message)"
     fi
   fi

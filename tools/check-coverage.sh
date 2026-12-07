@@ -35,6 +35,24 @@ for c in $(grep -o '${CLAUDE_PROJECT_DIR}/[^"\\]*\.sh' .claude/settings.json 2>/
   [ -f "$rel" ] || say "settings.json registers a hook whose file does not exist: $c"
 done
 
+# 1c. ...and every hook script is EXECUTABLE, in git as well as on disk. settings.json runs
+#     hooks as commands, so a script without the x bit fails to start. On the author's
+#     machine the working copy had the bit and the check passed; the repo had the file as
+#     100644, so every fresh clone showed a red SessionStart error (install test,
+#     2026-12-04). So the mode is read from git's index where the file is tracked, and
+#     from the disk only where it is not (an untracked new hook, a fresh export).
+for h in .claude/hooks/*.sh; do
+  [ -e "$h" ] || continue
+  case "$h" in */lib.sh) continue ;; esac   # sourced, never executed
+  mode=$(git ls-files -s -- "$h" 2>/dev/null | cut -d' ' -f1)
+  if [ -n "$mode" ]; then
+    [ "$mode" = 100755 ] \
+      || say "hook committed without the executable bit ($mode), so a fresh clone cannot run it: $h — fix: git update-index --chmod=+x $h"
+  else
+    [ -x "$h" ] || say "hook is not executable, so it cannot run: $h — fix: chmod +x $h"
+  fi
+done
+
 # 2. Every template is scaffolded by install.sh, or a fresh install lacks the file and
 #    no one ever learns the knob exists. templates/integrations/ is exempt on purpose:
 #    integrations/ stays empty because a file's existence is the on-switch.

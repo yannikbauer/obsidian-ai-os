@@ -53,7 +53,7 @@ if [ -n "$sid" ] && mkdir -p "$AIOS_DIR/tmp" 2>/dev/null; then
   : > "$mark" 2>/dev/null
 fi
 
-msg='This vault has a semantic search index. To find notes by topic or meaning (paraphrase, German/English, "which note was about…"), run: _AI/tools/vault-search.py search "<question>" (directly, not via python3). It ranks notes and returns pointers for private ones. Grep is still right for an exact string or regex. (Shown once per session.)'
+msg='This vault has a semantic search index. To find notes by topic or meaning (paraphrase, German/English, "which note was about…"), use the vault MCP tool mcp__vault__search (fallback: _AI/tools/vault-search.py search "<question>", run directly, not via python3). It ranks notes and returns pointers for private ones; open those with mcp__vault__read_note, which asks the user who may read them. Grep is still right for an exact string or regex. (Shown once per session.)'
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":%s}}\n' \
-  "$(printf '%s' "$msg" | /usr/bin/jq -Rs .)"
+  "$(printf '%s' "$msg" | "$JQ" -Rs .)"
 exit 0

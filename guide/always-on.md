@@ -22,7 +22,9 @@ Control default in the desktop app's settings, so every session starts reachable
 The scheduled tasks in `setup/scheduled-tasks/` also switch it on as their first step, so a
 digest or check-in that runs while you are out can be followed and answered from the phone.
 A session may refuse the switch (unattended runs sometimes do); the task then says so in one
-line rather than retrying.
+line rather than retrying. The way round it: from any session you can reach, ask for Remote
+Control on that run. The attended session first sends the run a message, because an idle
+session refuses the switch ("requires an active session"), and then switches it on.
 
 **2. A computer that stays awake.** A sleeping Mac reaches nobody, and a scheduled task
 that falls due while it sleeps runs only when the app next opens. A keep-awake utility

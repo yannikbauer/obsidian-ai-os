@@ -28,6 +28,12 @@ transcript=$(field '.transcript_path')
 marker="$AIOS_DIR/tmp/.retro-asked-$sid"
 [ -f "$marker" ] && exit 0
 
+# Quiet while the guided setup is unfinished. Setup writes me.md, maps/ and config/,
+# which count as framework writes, so a newcomer's first session was asked about a
+# "retro" they had no context for (Phase 1 install test, 2026-12-04).
+ob="$AIOS_DIR/config/onboarding.local"
+[ -f "$ob" ] && grep -q '^[[:space:]]*[a-z-]*[[:space:]]*=[[:space:]]*pending[[:space:]]*$' "$ob" && exit 0
+
 digest="$AIOS_DIR/tools/session-digest.sh"
 [ -x "$digest" ] || exit 0
 signals=$(AIOS_DIR="$AIOS_DIR" "$digest" --signals --transcript "$transcript" --session "$sid" 2>/dev/null) || exit 0

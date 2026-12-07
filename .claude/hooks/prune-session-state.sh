@@ -20,6 +20,10 @@ DAYS="${AIOS_STATE_DAYS:-14}"
 find "$AIOS_DIR/tmp" -maxdepth 1 -type f -mtime +"$DAYS" \( \
     -name 'writes-*.log' -o -name 'denies-*.log' -o -name 'collision-acks-*.log' \
     -o -name 'nudged-search-*' -o -name 'nudged-daily-*' -o -name '.retro-asked-*' \
-    -o -name '.filelog-blocked-*' \) \
+    -o -name '.filelog-blocked-*' -o -name '.notes-api-ok-*' \) \
+    -exec "$TRASH" {} + >/dev/null 2>&1 </dev/null
+# Session passes for private notes (private-session-pass.sh) count for 24 h at most, so
+# they go after a day, not after 14.
+[ -d "$AIOS_DIR/tmp/private-pass" ] && find "$AIOS_DIR/tmp/private-pass" -type f -mmin +1440 \
     -exec "$TRASH" {} + >/dev/null 2>&1 </dev/null
 exit 0
