@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.1 — 2026-12-07
+
+- Fix: the export ran a BSD-only `stat` call, which failed on Linux and turned the release check red. Cut files are now written back in place, keeping their mode on any platform.
+
 ## v1.0.0 — 2026-12-07
 
 First release meant for people other than its author: install it into your own vault and a guided setup takes you from there.

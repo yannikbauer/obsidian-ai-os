@@ -183,8 +183,9 @@ if [ -n "$marked" ]; then
       echo "! $f: unbalanced PRIVATE: marker. Aborting." >&2
       exit 1
     fi
-    chmod "$(stat -f %Lp "$TARGET/$f" 2>/dev/null || stat -c %a "$TARGET/$f")" "$TARGET/$f.tmp"
-    mv "$TARGET/$f.tmp" "$TARGET/$f"
+    # Write back in place, so the file keeps its mode (a hook stays executable) on any
+    # platform: `stat -f %Lp` is BSD-only and broke the export on Linux CI.
+    cat "$TARGET/$f.tmp" > "$TARGET/$f" && rm -f "$TARGET/$f.tmp"
   done <<< "$marked"
   if [ "$held_tags" != " " ]; then echo "Cut marked regions (fingerprint.local):$held_tags"; fi
 fi
