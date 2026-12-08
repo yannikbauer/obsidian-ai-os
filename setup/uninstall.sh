@@ -141,7 +141,15 @@ for pair in "CLAUDE.md:CLAUDE.root.template.md" "AGENTS.md:AGENTS.root.template.
   elif [ ! -e "$f" ]; then :
   elif [ ! -f "$f" ]; then KEEP+=("$name — not a regular file")
   elif matches_template "$f" "$tpl"; then REMOVE+=("$f"); REMOVE_WHY+=("unchanged from the installer's template")
-  else KEEP+=("$name — differs from the template install.sh wrote (your edits?); delete it by hand if you want it gone")
+  else
+    why="differs from the template install.sh wrote (your edits?)"
+    if [ "$name" = .claudeignore ] && [ -f "$AI_DIR/$tpl" ]; then
+      # The guided setup adds folders here itself ("folders never to read"), so name the
+      # extra lines: the user can tell their own from the setup's.
+      extra=$(grep -vxF -f "$AI_DIR/$tpl" "$f" | grep -v '^[[:space:]]*$' | head -5 | paste -sd ',' - | sed 's/,/, /g')
+      [ -n "$extra" ] && why="has lines the template lacks: $extra (your edits, or folders the guided setup excluded)"
+    fi
+    KEEP+=("$name — $why; delete it by hand if you want it gone")
   fi
 done
 

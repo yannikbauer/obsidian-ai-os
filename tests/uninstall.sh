@@ -39,6 +39,7 @@ TRSH
   printf 'cloud_models =\n' > "$V/_AI/config/vault-mcp.local"
   printf '{"permissions":{"deny":[]}}\n' > "$V/.claude/settings.local.json"   # the user's own
   printf '\n# my own line\n' >> "$V/CLAUDE.md"                                # user-modified stub
+  printf 'Private stuff/\n' >> "$V/.claudeignore"                            # a folder the setup excluded
 
   before=$(snap "$V")
   out=$(un --dry-run)
@@ -50,10 +51,12 @@ TRSH
   case "$out" in *"scheduled tasks"*"vault-health-weekly"*) uok "names a scheduled task set up for this vault" ;; *) ufail "scheduled task leftover missing" ;; esac
   case "$out" in *"daily-log-checkin"*) ufail "named another vault's scheduled task" ;; *) uok "leaves another vault's scheduled tasks out" ;; esac
   case "$out" in *"Keychain"*) ufail "named a Keychain item though this vault's search uses no cloud model" ;; *) uok "no Keychain item without a cloud model here" ;; esac
+  case "$out" in *".claudeignore — has lines the template lacks: Private stuff/"*) uok "names the extra .claudeignore lines it keeps" ;; *) ufail ".claudeignore extra lines not named" ;; esac
   case "$out" in *"templater-obsidian"*) uok "names an Obsidian plugin setup may have installed" ;; *) ufail "plugin leftover missing" ;; esac
   un >/dev/null
   [ "$(snap "$V")" = "$before" ] && uok "with no terminal to ask, the default changes nothing" || ufail "default run without --yes changed the vault"
 
+  cp "$V/_AI/templates/claudeignore.template" "$V/.claudeignore"   # back to the installer's
   un --yes >/dev/null
   for e in AGENTS.md .claudeignore .claude/skills .claude/settings.json .claude/agents .claude/output-styles _AI; do
     { [ -e "$V/$e" ] || [ -L "$V/$e" ]; } && ufail "--yes left $e"

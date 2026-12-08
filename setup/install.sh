@@ -484,13 +484,12 @@ echo "  all checks passed."
 echo
 echo "Done. Next:"
 if [ -f "$AI_DIR/config/onboarding.local" ] && grep -q '=pending' "$AI_DIR/config/onboarding.local"; then
-  echo "  Start Claude in your vault. If Claude is already open, quit it (ctrl+c twice)"
-  echo "  and start it again from the shell prompt, so it loads what was just installed."
-  echo "  (/restart is not enough: it resumes the old session.) It will offer a short guided"
-  echo "  setup: about you, your notes, your tools. Say yes, or later say \"continue setup\"."
+  echo "  Start a new Claude session in your vault, so it loads what was just installed:"
+  echo "  - desktop app or VS Code: start a new session on this vault folder."
+  echo "  - Terminal: quit Claude (ctrl+c twice), then run:  cd \"$VAULT_DIR\" && claude"
+  echo "  (/restart is not enough: it resumes the old session.) The new session offers a short"
+  echo "  guided setup: about you, your notes, your tools. Say yes, or later \"continue setup\"."
   echo "  On a Pro plan, spread the setup over two or three sittings."
-  echo
-  echo "    cd \"$VAULT_DIR\" && claude"
 else
   echo "  - start a session (restart Claude if it is open, so it loads this install):"
   echo "      cd \"$VAULT_DIR\" && claude"

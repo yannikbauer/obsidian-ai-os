@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.2 — 2026-12-08
+
+- Installer: the closing text says how to start a new session in each app (desktop app or VS Code: start a new session; Terminal: ctrl+c twice, then `claude`), not only the Terminal command.
+- Uninstall: when it keeps a `.claudeignore`, it names the extra lines, so you can tell your own folders from the ones the guided setup excluded.
+- The guided setup offer no longer comes with a second greeting when you open with "hi".
+
 ## v1.2.1 — 2026-12-08
 
 - `setup/uninstall.sh`: the list of leftovers now names only this vault's scheduled tasks and Keychain keys. Both are shared across the Mac, so with two vaults it used to point at the other vault's live tasks and search key. Found in a real uninstall and reinstall test.
