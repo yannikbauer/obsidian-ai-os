@@ -706,6 +706,24 @@ ut=$("$DIGEST" --json --transcript "$BTMP/turns.jsonl" 2>/dev/null | "$JQ" -r .u
                 || { echo "  FAIL session-digest turn count — wanted 1, got ${ut:-<none>}" >&2; FAIL=1; }
 
 
+# --- guard-web-curl (web reads go to WebFetch, 2026-12-08) ------------------
+WTMP=$(mktemp -d)
+wexpect() { # wexpect <want-exit> <command> <label>
+  printf '{"session_id":"wt","tool_name":"Bash","tool_input":{"command":%s}}' \
+    "$(printf '%s' "$2" | "$JQ" -Rs .)" \
+    | CLAUDE_PROJECT_DIR="$WTMP" "$HOOKS/hooks/guard-web-curl.sh" >/dev/null 2>&1
+  wgot=$?
+  if [ "$wgot" -eq "$1" ]; then echo "  ok   guard-web-curl: $3"
+  else echo "  FAIL guard-web-curl: $3 — wanted exit $1, got $wgot" >&2; FAIL=1; fi
+}
+wexpect 2 'curl -s "https://boards-api.greenhouse.io/v1/boards/x/jobs"' "denies curl to a web URL"
+wexpect 2 'cd /tmp && wget https://example.com/a.json'                "denies wget after &&"
+wexpect 2 'curl -s http://localhost:5678/x https://evil.example/'     "denies when any URL is remote"
+wexpect 0 'curl -s http://127.0.0.1:5678/healthz'                     "allows localhost"
+wexpect 0 'grep -n "curl https://x.y" notes.md'                       "allows the string in prose"
+wexpect 0 '_AI/tools/telegram-push.sh "hi"'                           "allows scripts that call curl inside"
+rm -rf "$WTMP"
+
 # --- guard-blanket-add (L007 mechanised) -------------------------------------
 # The prose cases are the important ones. A substring matcher would deny writing the
 # very files that document this rule — the skill body saying "never git add -A" was

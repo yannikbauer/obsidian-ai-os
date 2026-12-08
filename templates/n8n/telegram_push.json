@@ -1,0 +1,58 @@
+{
+  "name": "telegram_push",
+  "nodes": [
+    {
+      "parameters": {
+        "authentication": "bearerAuth",
+        "path": "aios"
+      },
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "7b74afad-04d8-4d8f-9243-f6bdffd612e6",
+      "name": "MCP Server Trigger",
+      "webhookId": "4da32634-0651-4b52-be46-24f2b3bd1e89"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Send a short push message to the user on Telegram. Notifications only, never personal log content.",
+        "chatId": "YOUR_CHAT_ID",
+        "text": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Text', `The message: one or two short lines, plain text.`, 'string') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegramTool",
+      "typeVersion": 1.2,
+      "position": [
+        96,
+        208
+      ],
+      "id": "0044fc66-a625-4353-82a6-a1b9ca3a70f6",
+      "name": "telegram_push",
+      "webhookId": "65fa8ccf-4126-4706-8bb9-5d8bc3b7143d"
+    }
+  ],
+  "connections": {
+    "telegram_push": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -77,6 +77,7 @@ tool is missing, and the `setup` skill writes the integration files for whatever
 | scheduled runs | the desktop app's scheduled tasks | built in | digests, health report, check-in |
 | browser | Claude in Chrome | browser extension | job-board passes, web reading |
 | phone apps | computer use + a mirror window | built in | `phone` ([Phone mirror](phone-mirror.md)) |
+| phone notifications | Telegram bot, via n8n or a script | self-registered MCP server | `daily-log` ([Phone notifications](#phone-notifications-telegram-optional)) |
 
 **Claude Code plugins.** Install them as plugins rather than copying them in: plugin skills are
 namespaced (`superpowers:brainstorming`), so they never collide with this repo's skills.
@@ -102,6 +103,52 @@ tools are account connectors**, which follow your account onto every surface.
 A server registered with the default `local` scope is bound to the one directory
 it was added in and will not follow you; use `--scope user` if you want it
 everywhere.
+
+## Phone notifications (Telegram, optional)
+
+A send-only Telegram bot lets a scheduled run tap you on the shoulder, for example "your check-in
+is ready". It never reads your chats and only ever writes to one chat id. Telegram is not
+end-to-end encrypted, so messages say *that* something is ready, never what is in your notes.
+
+There are two routes to the same bot. Use either, or both:
+
+- **n8n as an MCP tool (primary).** [n8n](https://n8n.io) runs in Docker and exposes a workflow
+  to Claude Code as an MCP tool, `telegram_push`. One tool is a small start, but the pattern
+  scales: anything n8n can reach becomes a tool a session can call, and n8n's own triggers
+  (a webhook, a new mail) run even while no session is open.
+- **`tools/telegram-push.sh` (fallback).** Plain `curl` to the Bot API, for when Docker is off.
+
+**Set up the bot (both routes).** In Telegram, ask @BotFather for a new bot and copy its token.
+Store it in the Keychain, so it never sits in a file:
+
+```bash
+security add-generic-password -s telegram-aios-bot -a "$USER" -w
+```
+
+Send your bot `/start`, then run `bash _AI/tools/telegram-push.sh --chat-id` and store the number
+it prints the same way, under `telegram-aios-chat-id`. `telegram-push.sh --check` confirms both
+without sending anything. The script route is now ready.
+
+**Add the n8n route.**
+
+1. Start n8n, reachable from this Mac only:
+   ```bash
+   docker run -d --name n8n --restart unless-stopped -p 127.0.0.1:5678:5678 -e N8N_DIAGNOSTICS_ENABLED=false -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n
+   ```
+2. Open `http://localhost:5678`, create the owner account, and import
+   `_AI/templates/n8n/telegram_push.json` (Workflows → Import from file).
+3. In the workflow, give the Telegram node a *Telegram API* credential with your bot token and
+   replace `YOUR_CHAT_ID`. Give the MCP Server Trigger a *Bearer Auth* credential with a long
+   random token, store the same token in the Keychain as `n8n-mcp-aios`, and activate the workflow.
+4. Register it with Claude Code. `tools/n8n-mcp-headers.sh` hands over the token from the
+   Keychain on each connection, so it is never written into Claude's config:
+   ```bash
+   claude mcp add-json --scope user n8n "{\"type\":\"http\",\"url\":\"http://localhost:5678/mcp/aios\",\"headersHelper\":\"'$PWD/_AI/tools/n8n-mcp-headers.sh'\"}"
+   ```
+   Run it from the vault folder. A new session then has `mcp__n8n__telegram_push`.
+
+Docker Desktop does not start on its own after a reboot unless you turn that on in its settings;
+the `daily-log` skill falls back to the script when n8n is unreachable.
 
 ## Troubleshooting
 

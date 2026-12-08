@@ -218,6 +218,9 @@ Direction rather than plan: no dates, no ordering.
 The connectors and Claude Code plugins one working setup uses (mail, calendar, tasks, the
 **superpowers** plugin and others), all optional:
 [What the author connects](guide/tools.md#what-the-author-connects-all-optional).
+For phone notifications there is a send-only Telegram bot, reached through an
+[n8n](https://n8n.io) workflow exposed as an MCP tool, or a plain script:
+[Phone notifications](guide/tools.md#phone-notifications-telegram-optional).
 
 ## Licence
 

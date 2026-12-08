@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.0 — 2026-12-08
+
+- Optional phone notifications through a send-only Telegram bot, by two routes: an n8n workflow that Claude Code calls as an MCP tool (shipped as `templates/n8n/telegram_push.json`), or `tools/telegram-push.sh` when n8n is not running. Tokens stay in the macOS Keychain.
+- New "Phone notifications (Telegram, optional)" section in the tools guide: bot setup, n8n in Docker bound to localhost, importing the workflow, and registering it with Claude Code.
+- New hook `guard-web-curl.sh`: web reads go through WebFetch instead of `curl`/`wget`, which ends a flood of permission prompts without allowing curl (which could send data anywhere). Local addresses such as n8n on localhost are untouched.
+
 ## v1.1.0 — 2026-12-08
 
 - Install from the Terminal, the Claude desktop app or VS Code; the README explains why a Pro plan should spread the guided setup over two or three sittings, and edge cases moved to a Troubleshooting section in the tools guide.
