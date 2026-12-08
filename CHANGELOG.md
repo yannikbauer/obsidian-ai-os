@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.1 — 2026-12-08
+
+- `setup/uninstall.sh`: the list of leftovers now names only this vault's scheduled tasks and Keychain keys. Both are shared across the Mac, so with two vaults it used to point at the other vault's live tasks and search key. Found in a real uninstall and reinstall test.
+
 ## v1.2.0 — 2026-12-08
 
 - Optional phone notifications through a send-only Telegram bot, by two routes: an n8n workflow that Claude Code calls as an MCP tool (shipped as `templates/n8n/telegram_push.json`), or `tools/telegram-push.sh` when n8n is not running. Tokens stay in the macOS Keychain.

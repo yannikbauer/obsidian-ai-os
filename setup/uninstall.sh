@@ -112,6 +112,23 @@ matches_template () {  # $1 = file, $2 = template path relative to _AI
   return 1
 }
 
+# --- does a file name this vault? --------------------------------------------
+# True if $1 contains this vault's path as a whole path: followed by '/', a quote, a
+# space-paren, ')', ',' or the line's end. So ".../AIOS Test" is not found in
+# ".../AIOS Test 2/...". A missing file names nothing.
+names_this_vault () {
+  local line rest
+  [ -f "$1" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    while [[ "$line" == *"$VAULT_DIR"* ]]; do
+      rest=${line#*"$VAULT_DIR"}
+      case "$rest" in ""|/*|\"*|\'*|\`*|" ("*|")"*|","*) return 0 ;; esac
+      line=$rest
+    done
+  done < "$1"
+  return 1
+}
+
 # --- build the plan ----------------------------------------------------------
 REMOVE=()       # paths to trash, in order
 REMOVE_WHY=()
@@ -175,11 +192,14 @@ leftovers () {
   fi
   echo "      Remove the ones you no longer want at claude.ai → Settings → Connectors."
 
+  # A task's live copy is machine-wide (~/.claude/scheduled-tasks/<id>/SKILL.md) and
+  # carries the vault path it was set up for ({{VAULT}} filled in). List only the ones
+  # that name this vault: another vault on the same Mac has tasks with the same ids.
   local tasks=()
   for t in "$AI_DIR"/setup/scheduled-tasks/*.md; do
     [ -f "$t" ] || continue
     id=$(sed -n 's/^id:[[:space:]]*//p' "$t" | head -1)
-    [ -n "$id" ] && [ -d "$HOME/.claude/scheduled-tasks/$id" ] && tasks+=("$id")
+    [ -n "$id" ] && names_this_vault "$HOME/.claude/scheduled-tasks/$id/SKILL.md" && tasks+=("$id")
   done
   if [ "${#tasks[@]}" -gt 0 ]; then
     echo "  • scheduled tasks in the Claude desktop app: ${tasks[*]}"
@@ -218,10 +238,17 @@ leftovers () {
   fi
   [ -e "$VAULT_DIR/.mcp.json" ] && echo "  • .mcp.json at the vault root (project-scope MCP servers) is yours: kept."
 
-  if [ "$(uname -s)" = Darwin ] && command -v security >/dev/null 2>&1; then
-    for k in openrouter-vault-eu openrouter-vault-zdr; do
-      security find-generic-password -s "$k" >/dev/null 2>&1 \
-        && echo "  • Keychain item '$k' (the vault search's cloud key): delete it in Keychain Access."
+  # The Keychain is machine-wide too: name a key only if this vault's search is set up to
+  # use it (a cloud model with @eu / @zdr in config/vault-mcp.local), and say it may be shared.
+  local cloud
+  cloud=$(sed -n 's/^[[:space:]]*cloud_models[[:space:]]*=//p' "$AI_DIR/config/vault-mcp.local" 2>/dev/null | head -1)
+  if [ -n "$cloud" ] && [ "$(uname -s)" = Darwin ] && command -v security >/dev/null 2>&1; then
+    for h in eu zdr; do
+      k="openrouter-vault-$h"
+      case "$cloud" in *"@$h"*) ;; *) continue ;; esac
+      security find-generic-password -s "$k" >/dev/null 2>&1 || continue
+      echo "  • Keychain item '$k' (the vault search's cloud key). Any other vault on this Mac"
+      echo "      with cloud search uses it too: delete it in Keychain Access only if none does."
     done
   fi
 

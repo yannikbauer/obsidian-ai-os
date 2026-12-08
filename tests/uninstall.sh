@@ -20,7 +20,7 @@ UNT=$(mktemp -d)
     bash "$1/_AI/setup/install.sh" >/dev/null 2>&1
   }
   snap () { ( cd "$1" && find . -print | LC_ALL=C sort && find . -type f -exec cksum {} + | LC_ALL=C sort ); }
-  mkdir -p "$UNT/trash" "$UNT/home/.claude/scheduled-tasks/vault-health-weekly"
+  mkdir -p "$UNT/trash" "$UNT/home/.claude/scheduled-tasks/vault-health-weekly" "$UNT/home/.claude/scheduled-tasks/daily-log-checkin"
   cat > "$UNT/trash.sh" <<'TRSH'
 #!/bin/sh
 for p in "$@"; do n=1; while [ -e "$TRASH_DIR/$(basename "$p").$n" ]; do n=$((n+1)); done; mv "$p" "$TRASH_DIR/$(basename "$p").$n"; done
@@ -31,6 +31,12 @@ TRSH
   V="$UNT/a"; mkvault "$V"
   [ -L "$V/.claude/skills" ] && [ -f "$V/AGENTS.md" ] || ufail "fixture: install.sh did not run"
   printf '{"mcpServers":{"vault":{"type":"stdio","command":"uv","args":["run","%s/_AI/tools/vault-mcp/server.py"]},"other":{"command":"x"}}}\n' "$V" > "$UNT/home/.claude.json"
+  # Scheduled tasks are machine-wide: one set up for this vault, one with the same kind of
+  # id for another vault whose path starts with this one's ("a 2").
+  printf 'Working directory: %s/_AI\n' "$V" > "$UNT/home/.claude/scheduled-tasks/vault-health-weekly/SKILL.md"
+  printf 'Work in the vault at "%s 2".\n' "$V" > "$UNT/home/.claude/scheduled-tasks/daily-log-checkin/SKILL.md"
+  mkdir -p "$V/_AI/config"   # a search without cloud models: no Keychain key is this vault's
+  printf 'cloud_models =\n' > "$V/_AI/config/vault-mcp.local"
   printf '{"permissions":{"deny":[]}}\n' > "$V/.claude/settings.local.json"   # the user's own
   printf '\n# my own line\n' >> "$V/CLAUDE.md"                                # user-modified stub
 
@@ -41,7 +47,9 @@ TRSH
     *) ufail "plan: $out" ;; esac
   case "$out" in *"claude mcp remove vault --scope user"*) uok "names the vault's MCP server and how to remove it" ;; *) ufail "MCP leftover missing" ;; esac
   case "$out" in *"claude mcp remove other"*) ufail "named an MCP server that is not the vault's" ;; *) uok "leaves unrelated MCP servers out" ;; esac
-  case "$out" in *"scheduled tasks"*"vault-health-weekly"*) uok "names an installed scheduled task" ;; *) ufail "scheduled task leftover missing" ;; esac
+  case "$out" in *"scheduled tasks"*"vault-health-weekly"*) uok "names a scheduled task set up for this vault" ;; *) ufail "scheduled task leftover missing" ;; esac
+  case "$out" in *"daily-log-checkin"*) ufail "named another vault's scheduled task" ;; *) uok "leaves another vault's scheduled tasks out" ;; esac
+  case "$out" in *"Keychain"*) ufail "named a Keychain item though this vault's search uses no cloud model" ;; *) uok "no Keychain item without a cloud model here" ;; esac
   case "$out" in *"templater-obsidian"*) uok "names an Obsidian plugin setup may have installed" ;; *) ufail "plugin leftover missing" ;; esac
   un >/dev/null
   [ "$(snap "$V")" = "$before" ] && uok "with no terminal to ask, the default changes nothing" || ufail "default run without --yes changed the vault"
