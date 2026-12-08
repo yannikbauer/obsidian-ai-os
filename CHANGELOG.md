@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.0 — 2026-12-08
+
+- Install from the Terminal, the Claude desktop app or VS Code; the README explains why a Pro plan should spread the guided setup over two or three sittings, and edge cases moved to a Troubleshooting section in the tools guide.
+- The installer checks for git and jq before writing anything and offers to install what is missing (Apple's installer for git, `brew install jq`); it never runs the Homebrew installer itself.
+- New `setup/uninstall.sh`: shows what it will remove and asks first, removes only the installer's own files at the vault root, moves `_AI` to the Trash, never touches notes, and lists what it cannot remove.
+- README: search by meaning described as a local RAG over your notes; "What it can't do yet" rebuilt from the real gaps; "Where it's going" trimmed to direction.
+- Neutral labels in the guides for activity data and budgeting.
+
 ## v1.0.1 — 2026-12-07
 
 - Fix: the export ran a BSD-only `stat` call, which failed on Linux and turned the release check red. Cut files are now written back in place, keeping their mode on any platform.

@@ -86,9 +86,10 @@ is still to do, which is a grep or an Obsidian Bases filter away. No separate tr
 
 ## Vault search
 
-`tools/vault-search.py` answers "which note was about…" by meaning, not by string. A
-question in English finds a German note, and a paraphrase finds a note that never uses
-the words. It is one Python file with three commands:
+`tools/vault-search.py` answers "which note was about…" by meaning, not by string: a local
+RAG (retrieval-augmented generation) over your notes, where the retrieval runs on your
+computer and the session answers from the notes it finds. A question in English finds a
+German note, and a paraphrase finds a note that never uses the words. It is one Python file with three commands:
 
 ```bash
 tools/vault-search.py index            # incremental: only notes whose content changed

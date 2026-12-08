@@ -186,7 +186,7 @@ written at install time instead of committed.
     │   ├── advisor-stub.py       builds an advisor's paste-ready Claude project stub from its prompt note
     │   ├── goodreads-snapshot.js  read-only Goodreads shelf snapshot, run in a signed-in browser tab
     │   ├── daily-log-stats.py    numbers from the daily-log notes: weekly averages, two-weekly summaries
-    │   ├── garmin-export.py      a Garmin Connect export as a daily CSV, for a health baseline
+    │   ├── garmin-export.py      a Garmin Connect export as a daily CSV, for an activity baseline
     │   ├── frontmatter-set.py    the bulk frontmatter writer: checked, snapshotted, logged
     │   └── frontmatter-polish/   propose a description and language per note (local or cloud model); review table
     │
@@ -212,6 +212,7 @@ written at install time instead of committed.
     │   └── vault/                note templates onboarding copies into your vault on a yes (.md.template, so Templater never runs them here; shipped .md files name its tags in words, tests check)
     ├── setup/                                                                  generic
     │   ├── install.sh            root glue, scaffolding, and a self-check
+    │   ├── uninstall.sh          the reverse: root glue (only the installer's) and _AI/ to the Trash; never a note
     │   ├── export.sh             clean shareable copy + leak check
     │   ├── leak-check.sh         the scan itself — refuses to run if it cannot find _AI
     │   ├── version.sh            reads and bumps VERSION; used only when releasing

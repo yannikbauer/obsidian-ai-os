@@ -3,6 +3,8 @@
 # install.sh — set up the AI OS in an Obsidian vault.
 #
 # Idempotent. Run from anywhere; it locates itself. It:
+#   0. Checks for git and jq first, and offers to install what is missing (asks y/N
+#      in a terminal; without one it prints the commands and exits 4, untouched)
 #   1. Creates the vault-root CLAUDE.md stub (imports the _AI framework)
 #   2. Creates the vault-root .claudeignore
 #   3. Creates (or repoints) the .claude/ symlinks into _AI/.claude/
@@ -66,6 +68,155 @@ if [ ! -d "$VAULT_DIR/.obsidian" ]; then
   echo "  note  : no .obsidian/ here — proceeding, but check this is really your vault"
 fi
 echo
+
+# --- 0b. prerequisites: git and jq --------------------------------------------
+# Checked BEFORE anything is written, so a missing tool stops the install cleanly
+# instead of leaving half a setup behind. git versions _AI/; jq is what the safety
+# checks (hooks) read their input with, and they switch themselves off without it.
+#
+# With a terminal attached, the installer offers to install what is missing and asks
+# y/N. Without one (an AI assistant running this script, a CI job), it prints the exact
+# commands and stops, so the assistant asks the person first. It never runs the
+# Homebrew installer itself: that one asks for the Mac password and belongs to the user.
+#
+# jq and brew are looked up from fixed paths, never $PATH, like every other jq lookup
+# in the OS. AIOS_JQ_CANDIDATES / AIOS_BREW_CANDIDATES replace those lists for the test
+# suite only; AIOS_UNATTENDED=1 forces the no-terminal path, as it does for the hooks.
+# (Written as the OS's one jq lookup loop, so the suite's hard-coded-jq lint recognises it.)
+JQ_CANDIDATES=; for _j in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do JQ_CANDIDATES="$JQ_CANDIDATES $_j"; done
+JQ_CANDIDATES="${AIOS_JQ_CANDIDATES-$JQ_CANDIDATES}"
+BREW_CANDIDATES="${AIOS_BREW_CANDIDATES-/opt/homebrew/bin/brew /usr/local/bin/brew}"
+HOMEBREW_INSTALL='/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
+
+find_first () { for _c in $1; do [ -x "$_c" ] && { echo "$_c"; return 0; }; done; return 1; }
+
+# On a Mac, /usr/bin/git always exists, but until Apple's Command Line Tools are
+# installed it is only a placeholder that pops up an install window when run. So it
+# counts as missing unless xcode-select knows where the tools are; a git from somewhere
+# else (Homebrew) is tried directly.
+git_works () {
+  local g; g=$(command -v git 2>/dev/null) || return 1
+  if [ "$OS" = Darwin ] && [ "$g" -ef /usr/bin/git ]; then
+    xcode-select -p >/dev/null 2>&1 || return 1
+  fi
+  "$g" --version >/dev/null 2>&1
+}
+
+has_tty () {
+  [ "${AIOS_UNATTENDED:-}" = 1 ] && return 1
+  # Open /dev/tty to test it (as publish.sh does): `-t 0` passes in places where the
+  # read below would then fail.
+  ( : </dev/tty ) 2>/dev/null
+}
+
+ask_yn () {  # $1 = question; true only on an explicit y/yes
+  local reply
+  printf '%s [y/N] ' "$1"
+  read -r reply </dev/tty || return 1
+  case "$reply" in y|Y|yes|Yes|YES) return 0 ;; esac
+  return 1
+}
+
+OS=$(uname -s 2>/dev/null || echo unknown)
+MISSING_GIT=0; MISSING_JQ=0
+git_works || MISSING_GIT=1
+find_first "$JQ_CANDIDATES" >/dev/null || MISSING_JQ=1
+BREW=$(find_first "$BREW_CANDIDATES" || true)
+# Where Homebrew lands once installed: Apple silicon and Intel Macs differ, and a fresh
+# Homebrew is not on PATH yet, so the follow-up command names it by its full path.
+if [ "$(uname -m 2>/dev/null)" = arm64 ]; then NEW_BREW=/opt/homebrew/bin/brew; else NEW_BREW=/usr/local/bin/brew; fi
+
+if [ "$MISSING_GIT" -eq 1 ] || [ "$MISSING_JQ" -eq 1 ]; then
+  echo "Before installing, this needs some tools your computer doesn't have yet:"
+  [ "$MISSING_GIT" -eq 0 ] || echo "  - git: keeps a history of every change to the AI OS, so nothing is lost"
+  [ "$MISSING_JQ"  -eq 0 ] || echo "  - jq: lets the safety checks read what Claude is about to do"
+  echo
+
+  if has_tty; then
+    # --- interactive: offer, ask, run on y -----------------------------------
+    if [ "$MISSING_GIT" -eq 1 ]; then
+      if [ "$OS" = Darwin ]; then
+        echo "git comes with Apple's free Command Line Tools. Installing them opens a window"
+        echo "from Apple: click Install there, wait until it finishes (a few minutes), then"
+        echo "run this installer again."
+        if ask_yn "Open Apple's installer now?"; then
+          xcode-select --install || true
+          echo
+          echo "When Apple's installer has finished, run this installer again:"
+        else
+          echo
+          echo "Nothing was installed. To do it yourself, run:"
+          echo "    xcode-select --install"
+          echo "then run this installer again:"
+        fi
+        echo "    bash \"$SCRIPT_DIR/install.sh\""
+      else
+        echo "Install git with your system's package manager (for example: sudo apt install git),"
+        echo "then run this installer again."
+      fi
+      # jq comes after git: Homebrew itself needs Apple's tools, so it waits for the re-run.
+      exit 4
+    fi
+    if [ "$MISSING_JQ" -eq 1 ]; then
+      if [ -n "$BREW" ]; then
+        if ask_yn "Install jq now with Homebrew ($BREW install jq)?"; then
+          "$BREW" install jq || { echo "! Installing jq did not work — see the messages above." >&2; exit 4; }
+          if ! find_first "$JQ_CANDIDATES" >/dev/null; then
+            echo "! jq still isn't where the safety checks look for it ($JQ_CANDIDATES)." >&2
+            exit 4
+          fi
+          echo "• jq installed"
+          echo
+        else
+          echo
+          echo "Nothing was installed. To do it yourself, run:"
+          echo "    $BREW install jq"
+          echo "then run this installer again."
+          exit 4
+        fi
+      else
+        echo "jq is easiest to get with Homebrew, the usual tool for installing programs on a Mac."
+        echo "This installer won't install Homebrew for you: its installer asks for your Mac"
+        echo "password (the one you log in with; nothing shows while you type it), so run it"
+        echo "yourself. Paste these into Terminal, one at a time:"
+        echo
+        echo "    $HOMEBREW_INSTALL"
+        echo "    $NEW_BREW install jq"
+        echo
+        echo "Then run this installer again:"
+        echo "    bash \"$SCRIPT_DIR/install.sh\""
+        exit 4
+      fi
+    fi
+  else
+    # --- no terminal: print the commands and stop ----------------------------
+    echo "To install them, run these in Terminal:"
+    if [ "$MISSING_GIT" -eq 1 ]; then
+      if [ "$OS" = Darwin ]; then
+        echo "    xcode-select --install"
+        echo "      (opens Apple's installer window: click Install, wait until it finishes)"
+      else
+        echo "    sudo apt install git      (or your system's package manager)"
+      fi
+    fi
+    if [ "$MISSING_JQ" -eq 1 ]; then
+      if [ -n "$BREW" ]; then
+        echo "    $BREW install jq"
+      else
+        echo "    $HOMEBREW_INSTALL"
+        echo "      (installs Homebrew; asks for the Mac password — nothing shows while typing)"
+        echo "    $NEW_BREW install jq"
+      fi
+    fi
+    echo "Then run this installer again:"
+    echo "    bash \"$SCRIPT_DIR/install.sh\""
+    echo
+    echo "AI ASSISTANT: nothing was installed. Do not run these commands on your own."
+    echo "Show them to the user and ask first. Commands that open an installer window or ask"
+    echo "for the Mac password must be run by the user in their own Terminal."
+    exit 4
+  fi
+fi
 
 # --- 1. root CLAUDE.md stub --------------------------------------------------
 if [ -e "$VAULT_DIR/CLAUDE.md" ]; then

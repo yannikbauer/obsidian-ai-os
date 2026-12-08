@@ -72,8 +72,8 @@ tool is missing, and the `setup` skill writes the integration files for whatever
 | task system | ClickUp | account connector | `clickup`, weekly planning |
 | notes API | Obsidian Local REST API | self-registered MCP server | every vault write, while Obsidian is open |
 | transcription | MacWhisper | writes files into the vault (no server) | `transcripts` |
-| health data | a health-data aggregator (watch, sleep) | account connector | `daily-log` suggestions |
-| spreadsheets | Google Sheets and Drive | account connector | `finances` snapshots |
+| activity data | a sports-watch data aggregator | account connector | `daily-log` suggestions |
+| spreadsheets | Google Sheets and Drive | account connector | budgeting and report sheets |
 | scheduled runs | the desktop app's scheduled tasks | built in | digests, health report, check-in |
 | browser | Claude in Chrome | browser extension | job-board passes, web reading |
 | phone apps | computer use + a mirror window | built in | `phone` ([Phone mirror](phone-mirror.md)) |
@@ -102,6 +102,17 @@ tools are account connectors**, which follow your account onto every surface.
 A server registered with the default `local` scope is bound to the one directory
 it was added in and will not follow you; use `--scope user` if you want it
 everywhere.
+
+## Troubleshooting
+
+**The guided setup isn't offered after install.** Skills and safety checks load only when a
+session starts, so the install session never has them. Start a genuinely new one: in the
+Terminal, quit (ctrl+c twice) and run `claude` again; in the desktop app or VS Code, start a
+new session. Then say *continue setup*. Two traps in recent Claude Code versions:
+
+- **Don't type into the session list that `/exit` may leave on screen.** That starts a
+  background session, which can't write your files.
+- **Don't use `/restart`.** It resumes the old session, which still lacks the skills.
 
 ## Obsidian plugins — none required, several assumed
 

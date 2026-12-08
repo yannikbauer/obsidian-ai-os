@@ -856,7 +856,7 @@ CVRM=$(mktemp -d); cvfix "$CVRM"
 cvexpect "$CVRM" "roadmap item #7 says it shipped but is not under Done" "a shipped roadmap item outside Done"
 sed 's/<!-- roadmap: 46 -->/<!-- roadmap: 12 -->/' "$CVRM/README.md" > "$CVRM/R2" && mv "$CVRM/R2" "$CVRM/README.md"
 cvexpect "$CVRM" "still promises roadmap item #12, which is Done" "a README promise for a Done item"
-sed 's/ <!-- roadmap: 8 -->//' "$CVRM/README.md" > "$CVRM/R2" && mv "$CVRM/R2" "$CVRM/README.md"
+sed 's/ <!-- roadmap: 35 -->//' "$CVRM/README.md" > "$CVRM/R2" && mv "$CVRM/R2" "$CVRM/README.md"
 cvexpect "$CVRM" "bullet has no <!-- roadmap: N --> tag" "an untagged 'Where it's going' bullet"
 CVLN=$(mktemp -d); cvfix "$CVLN"
 grep -v 'agents        -> ' "$CVLN/guide/architecture.md" > "$CVLN/A2" && mv "$CVLN/A2" "$CVLN/guide/architecture.md"
@@ -2126,5 +2126,11 @@ NPY
   exit $F
 ) || FAIL=1
 rm -rf "$NRT"
+
+# --- standalone suites: kept in their own files so parallel work doesn't collide here ---
+for t in install-deps.sh uninstall.sh; do
+  echo "== $t"
+  bash "$(dirname "$0")/$t" || FAIL=1
+done
 
 exit $FAIL

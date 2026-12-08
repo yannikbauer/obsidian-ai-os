@@ -45,7 +45,7 @@ recipe notes), how many cooking slots the calendar leaves this week, suggestions
 own recipe notes, and the week's plan on the task-system page. The weekly planning asks one
 question, "plan meals this week?", near the top so it is not lost.
 
-## Finances, read-only
+## Budgeting and portfolio snapshots, read-only
 
 `finances` reads balances, positions and spending from your banks, broker and budgeting app,
 appends a dated snapshot to a spreadsheet, and keeps a brief for an advisor persona current.
