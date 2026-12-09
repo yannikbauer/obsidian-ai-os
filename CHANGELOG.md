@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.2 — 2026-12-09
+
+Installer on Linux: when jq is missing, the installer now names the package manager (`sudo apt install jq`) instead of telling you to install Homebrew with a Mac password. The post-install check gives the Linux command too. A test covers the Linux case.
+
 ## v1.4.1 — 2026-12-09
 
 README: vault search is now described where it lives. Search by meaning runs as a local MCP server, so Claude Desktop or any other MCP client gets the same search and the same private-note rules, not only Claude Code.

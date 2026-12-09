@@ -174,6 +174,11 @@ if [ "$MISSING_GIT" -eq 1 ] || [ "$MISSING_JQ" -eq 1 ]; then
           echo "then run this installer again."
           exit 4
         fi
+      elif [ "$OS" != Darwin ]; then
+        echo "Install jq with your system's package manager (for example: sudo apt install jq),"
+        echo "then run this installer again:"
+        echo "    bash \"$SCRIPT_DIR/install.sh\""
+        exit 4
       else
         echo "jq is easiest to get with Homebrew, the usual tool for installing programs on a Mac."
         echo "This installer won't install Homebrew for you: its installer asks for your Mac"
@@ -202,6 +207,8 @@ if [ "$MISSING_GIT" -eq 1 ] || [ "$MISSING_JQ" -eq 1 ]; then
     if [ "$MISSING_JQ" -eq 1 ]; then
       if [ -n "$BREW" ]; then
         echo "    $BREW install jq"
+      elif [ "$OS" != Darwin ]; then
+        echo "    sudo apt install jq       (or your system's package manager)"
       else
         echo "    $HOMEBREW_INSTALL"
         echo "      (installs Homebrew; asks for the Mac password — nothing shows while typing)"
@@ -213,7 +220,7 @@ if [ "$MISSING_GIT" -eq 1 ] || [ "$MISSING_JQ" -eq 1 ]; then
     echo
     echo "AI ASSISTANT: nothing was installed. Do not run these commands on your own."
     echo "Show them to the user and ask first. Commands that open an installer window or ask"
-    echo "for the Mac password must be run by the user in their own Terminal."
+    echo "for a password (the Mac password, or sudo) must be run by the user in their own Terminal."
     exit 4
   fi
 fi
@@ -454,6 +461,7 @@ if [ -n "$JQ" ]; then
 else
   echo "  FAIL jq missing — the safety checks need it and switch themselves off without it." >&2
   echo "       On macOS 14 or older: install Homebrew (brew.sh), then run: brew install jq" >&2
+  echo "       On Linux: sudo apt install jq (or your system's package manager)" >&2
   FAILED=1
 fi
 

@@ -64,6 +64,15 @@ PRT=$(mktemp -d)
       [ "$rc" -ne 0 ] && untouched && pok "missing jq without brew: Homebrew command shown, nothing run" || pfail "jq no brew: rc=$rc log=$(cat "$LOG")" ;;
     *) pfail "missing jq without brew: $out" ;; esac
 
+  # Linux, jq missing, no Homebrew: the package manager is named, never Homebrew or a Mac password
+  printf '#!/bin/sh\ncase "$1" in -m) echo x86_64 ;; *) echo Linux ;; esac\n' > "$PRT/stub/uname"
+  out=$(run "$PRT/tools:" "$PRT/nope/jq" "$PRT/nope/brew"); rc=$?
+  case "$out" in *"sudo apt install jq"*"AI ASSISTANT"*)
+      case "$out" in *Homebrew*|*"brew install"*|*xcode-select*) pfail "Linux without jq: Mac instructions shown: $out" ;;
+        *) [ "$rc" -ne 0 ] && untouched && pok "Linux without jq: apt named, nothing run" || pfail "Linux jq: rc=$rc log=$(cat "$LOG")" ;; esac ;;
+    *) pfail "Linux without jq: no package-manager line: $out" ;; esac
+  printf '#!/bin/sh\ncase "$1" in -m) echo arm64 ;; *) echo Darwin ;; esac\n' > "$PRT/stub/uname"
+
   # With a terminal (a pty from script(1)): N runs nothing; y runs brew install jq.
   if [ -x /usr/bin/script ] && [ "$(uname -s)" = Darwin ]; then
     # script(1) sends EOF as soon as its input ends; the pause lets the question be asked first.
