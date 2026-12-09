@@ -393,6 +393,13 @@ elif [ -n "$_upstream" ] && is_public_url "$_upstream"; then
       && echo "• disabled pushing to upstream (the public OS repo)"
   fi
 fi
+# No upstream at all and an origin that is not the public repo: most likely a restore from the
+# user's own private copy (a new computer). Say how updates come back, change nothing.
+if [ -z "$(cd "$AI_DIR" && git remote get-url upstream 2>/dev/null || true)" ] \
+   && [ -n "$_origin" ] && ! is_public_url "$_origin"; then
+  echo "• no 'upstream' remote: to get updates from the public project, say \"check for updates\""
+  echo "  in a session; it offers to add it (fetch-only). See guide/version-control.md."
+fi
 
 # The pre-commit check lives in setup/git-hooks/ so it is versioned; .git/hooks/ is not.
 # Only set hooksPath when nothing else claims it: someone who already points it elsewhere

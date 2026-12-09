@@ -24,7 +24,8 @@ insists on finding at the vault root are glue pointing straight back into it: a 
 the repo. `install.sh` writes that glue
 and then verifies it resolves, which is why those entries are created rather than
 committed. The vault root stays plain-local, and the OS and the harness it runs on are
-version-controlled together.
+version-controlled together. How updates, backup and undo use that repository:
+[Versions, updates and backup](version-control.md).
 
 ### The two `.claude/` folders, and what links them
 

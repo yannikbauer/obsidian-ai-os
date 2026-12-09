@@ -35,7 +35,7 @@ Eight steps, always in this order. Each step is **skippable**, **conversational 
 | 2 | `vault` | Your vault | `maps/vault-map.md`, `config/readonly-zones.local` |
 | 3 | `weekly-rhythm` | Weekly rhythm | plugins (optional), a weekly template, its entry in `maps/vault-map.md` |
 | 4 | `tools` | Tools | `integrations/*.md`, via the `setup` skill, one tool at a time |
-| 5 | `backup` | Backup | a first commit; optionally a private GitHub repo as `origin` |
+| 5 | `backup` | Backup and version history | a first commit; optionally a private GitHub repo as `origin` |
 | 6 | `extras` | Extras | optional: vault search (`config/search-index.local`, an index); pointers to the rest |
 | 7 | `tour` | Start here | a "Start here" note in the vault |
 
@@ -312,7 +312,7 @@ check again.
 Back here: one line on what is configured and what was skipped, then `tools=done` (at
 least one tool recorded) or `skipped`. Suggest a fresh session.
 
-### 5 · Backup
+### 5 · Backup and version history
 
 Goal: the assistant's own folder has a safe copy outside this computer, which only the
 user can see. Optional; skipping is fine.
@@ -329,6 +329,11 @@ user can see. Optional; skipping is fine.
   undo that.
 - Their notes themselves are not part of it; their usual backup (Time Machine, iCloud,
   Obsidian Sync) covers those.
+
+If they said in *About you* that they code (or they ask what's underneath), add one line:
+"Under the hood this is git: `_AI` is a repository, `upstream` is the public project
+(fetch-only, for updates), and `origin` will be your private copy." Point to
+`_AI/guide/version-control.md` for the detail.
 
 Then ask: set up the private copy now, or skip? Either way, do part b.
 
@@ -439,6 +444,7 @@ Open Claude in this vault and talk to it in plain words. Useful phrases:
 - **"set up my tools"** — connect or check your calendar, mail or to-do app.
 - **"back up my setup"** — save the assistant's settings to your private GitHub copy.
 - **"check for updates"** — see what is new in the assistant, and install it if you want.
+  (Both work because the assistant's folder keeps a version history; your notes stay out of it.)
 - **"continue setup"** — resume the guided setup; **"redo the backup"** (or any step) runs one again.
 
 It asks before it changes your notes, calendar or tasks, and never sends mail on its own.

@@ -48,7 +48,8 @@ It asks before running commands; a good run ends with `all checks passed`.
 when a session starts. In the Terminal, quit (ctrl+c twice) and run `claude` again; in the
 desktop app or VS Code, start a new session.
 The new session offers the **guided setup**: a profile of you, a map of your vault, a weekly
-note, your tools (or Obsidian itself as your to-do app), a private backup on GitHub, extras,
+note, your tools (or Obsidian itself as your to-do app), version history with an optional
+private backup on GitHub, extras,
 and a "Start here" note. One short step at a time, each skippable. Say *continue setup* to
 pick up later, or if the offer doesn't appear. If it still doesn't, see
 [Troubleshooting](guide/tools.md#troubleshooting).
@@ -153,6 +154,22 @@ existence is what switches a tool on. Skills load only when used, and read their
 file only at that point, so the always-on core stays small.
 → [Architecture](guide/architecture.md) · [Tools, connectors and interfaces](guide/tools.md)
 
+## Updates and backup: it's a git repo
+
+```
+public project ──fetch only──▶ <vault>/_AI (git) ──push when you ask──▶ your private GitHub copy
+  (updates)                     every change a commit                     (backup)
+```
+
+- **In git:** the framework, plus your profile, maps, tool settings and change log. That's
+  why your copy on GitHub must be private; the setup checks before anything is uploaded.
+- **Never in git:** your notes (the vault itself is not a repository), secrets (Keychain),
+  snapshots and the search index.
+- **Safe by construction:** pushing to the public project is disabled at install, updates
+  merge only on your yes and stop rather than overwrite your edits, and `git add -A` is blocked.
+
+→ [Versions, updates and backup](guide/version-control.md)
+
 ## What it can't do yet
 
 - **No always-on agent.** Things run when you open a session or a scheduled task starts one
@@ -191,7 +208,7 @@ Direction rather than plan: no dates, no ordering.
 
 - **Generic vs. personal separation** at every layer — the seam that makes sharing safe.
 - **Token efficiency** — thin always-on core; skills lazy-load; personal specifics load only when a skill needs them.
-- **Version control + audit** — `_AI/` is a git repo; every AI change to a vault note is logged.
+- **Version control + audit** — the OS is a git repo: updates from the public project, a private backup, every change undoable; every AI change to a vault note is logged.
 - **Safety first** — email treated as untrusted; snapshot-before-destructive-edit; draft-never-send.
 - **Overview here, detail in guides** — this page stays short enough to read once.
 
@@ -211,6 +228,7 @@ Direction rather than plan: no dates, no ordering.
 | [Other harnesses](guide/harnesses.md) | run the OS from Codex, OpenCode or another agent tool, and know what you lose |
 | [Safety and learning](guide/safety-and-learning.md) | see what is enforced, and how lessons are recorded |
 | [Working on the OS](guide/working-on-the-os.md) | edit skills and hooks, or add a tool pack |
+| [Versions, updates and backup](guide/version-control.md) | get updates, back up your setup, undo a change, or move to a new computer |
 | [Sharing and publishing](guide/publishing.md) | export, publish, version, and review a public diff |
 
 ## Recommended companions

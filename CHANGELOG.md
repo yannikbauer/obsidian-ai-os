@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.3.0 — 2026-12-09
+
+- New guide, *Versions, updates and backup*: the OS is a git repo with the public project as a fetch-only `upstream` for updates and your own private GitHub copy as `origin` for backup. What is tracked, what never is (your notes, secrets, snapshots, the search index), everyday phrases, moving to a new computer, and plain-git commands.
+- README: a short "Updates and backup: it's a git repo" section with a diagram.
+- Guided setup: step 5 is now "Backup and version history", with an optional under-the-hood line for people who code.
+- Installer: on a restore from your private copy, it says how to get updates back.
+
 ## v1.2.2 — 2026-12-08
 
 - Installer: the closing text says how to start a new session in each app (desktop app or VS Code: start a new session; Terminal: ctrl+c twice, then `claude`), not only the Terminal command.
