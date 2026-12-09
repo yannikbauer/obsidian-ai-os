@@ -112,8 +112,9 @@ not by the model's good intentions.
 ## What's inside
 
 **Notes.** Every note carries a one-line `description` and, where needed, a sensitivity label.
-Search by meaning runs locally (an English question finds a German note), and a weekly
-read-only vault health report finds broken links, duplicates and descriptions gone stale.
+Search by meaning runs locally (an English question finds a German note) as an MCP server,
+so Claude Desktop or any MCP client gets the same search and the same private-note rules.
+A weekly read-only vault health report finds broken links, duplicates and stale descriptions.
 → [Notes: metadata, search and maintenance](guide/notes.md)
 
 **The week.** Weekday digests of newsletters and job alerts, with an inbox you can trust

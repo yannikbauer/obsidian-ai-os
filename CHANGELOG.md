@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.1 — 2026-12-09
+
+README: vault search is now described where it lives. Search by meaning runs as a local MCP server, so Claude Desktop or any other MCP client gets the same search and the same private-note rules, not only Claude Code.
+
 ## v1.4.0 — 2026-12-09
 
 - **Vault repair.** New `tools/vault-repair.py`: the weekly run now ends with one fix sheet instead of a bare report. It proposes retargets for broken links (name matching plus the search index), a hub note and heading for each new orphan, tag renames to the majority spelling, and refreshed descriptions for stale ones. You tick lines (in Obsidian or in the session) and `apply` writes only those, after a dry run, refusing read-only zones, Templater and tasks blocks, and any note that changed since the proposal. Every change is snapshotted and logged. Private-labelled notes are never pre-ticked.
