@@ -1,7 +1,7 @@
 ---
 name: vault-maintenance
 description: >
-  Keep the notes vault healthy: a read-only report of what has drifted (frontmatter that does not parse, missing or stale descriptions, broken links, orphan notes, tag variants, likely duplicates), then fixes that are proposed first and applied only on the user's word. Also does housekeeping of the scratch folder `_AI/tmp/`. Runs unattended every week; the Monday review shows the result. Trigger on "maintenance", "vault maintenance", "health check", "vault health", "check the vault", "clean up the vault", "housekeeping", "clean up tmp", "tidy up", "broken links", "orphan notes", "duplicate notes", "tag cleanup", "apply the descriptions", or from the Monday review.
+  Keep the notes vault healthy: a read-only report of what has drifted (frontmatter that does not parse, missing or stale descriptions, broken links, orphan notes, tag variants, likely duplicates), then fixes that are proposed first and applied only on the user's word. Also does housekeeping of the scratch folder `_AI/tmp/`. Runs unattended every week; the Monday review shows the result. Trigger on "maintenance", "vault maintenance", "health check", "vault health", "check the vault", "clean up the vault", "housekeeping", "clean up tmp", "tidy up", "broken links", "orphan notes", "duplicate notes", "tag cleanup", "apply the descriptions", "apply the fixes", "fix sheet", or from the Monday review.
 ---
 
 # Vault Maintenance
@@ -35,9 +35,31 @@ private notes.
 
 ## Fix
 
-Every fix is confirmed first. Each section of the report names its fixer:
+Every fix is confirmed first. The engine is `_AI/tools/vault-repair.py`: it proposes, the user
+ticks, it applies. No model call for links, orphans or tags.
 
-- **Missing or stale description.** If this week's `_AI/tmp/health/<date>-review.md` exists,
+- **The weekly fix sheet (start here).** The weekly run ends with `vault-repair.py propose`,
+  which writes `_AI/tmp/health/<date>-fixes.md` (and its data, `<date>-fixes.jsonl`): one
+  checkbox line per finding, options lettered, a hidden `<!-- fix:id -->` at the end. A broken
+  link whose target is close to an existing name (a likely typo) gets the closest notes by
+  name and by the search index, plus unlink; a link to a page not written yet is no finding,
+  only a count (`report --all` lists them); tag variants the
+  majority spelling; a *new* orphan up to three hubs and the heading to put its link under;
+  missing and stale descriptions this week's `propose.py` rows; duplicates only "ignore".
+  Only sure fixes come ticked (a tag spelling, a link with a clear winner); a 🔒 line is a
+  private note, shown as a pointer and never ticked. To run it by hand:
+  `vault-repair.py propose`.
+  1. Show the sheet's summary line, then the lines the user asks about. They tick, untick,
+     or change the letter (an option; `i` = ignore for good). You may edit the sheet for them
+     on their word: it is a `tmp/` file, so `Edit`, no file-log line.
+  2. `vault-repair.py apply _AI/tmp/health/<date>-fixes.md` is a **dry run**: show its lines.
+  3. On "apply": the same with `--write`. It never edits inside Templater, fenced blocks or a
+     callout type listed in `protect_callouts`, refuses read-only zones and any note changed since the proposal (that one comes back next week), takes a
+     snapshot into `tmp/`, proves each edit confined, writes one `history/file-log.md` line
+     per note and marks the sheet `status: applied`. `i` lines go to the `ignore` list in
+     `config/vault-health.local`, which the report and the sheet both skip.
+  4. Then mark the report (last bullet).
+- **Missing or stale description, without a sheet.** If this week's `_AI/tmp/health/<date>-review.md` exists,
   show it and apply on "apply":
   `tools/frontmatter-set.py --from-jsonl tmp/health/<date>-proposals.jsonl --keys description,language --reason "vault maintenance"`
   (dry run first). Otherwise pipe `vault-health.py missing`, or the stale paths, into
@@ -46,9 +68,9 @@ Every fix is confirmed first. Each section of the report names its fixer:
   sent to the local model by `propose.py` itself.
 - **Invalid YAML.** Fix the line by hand through the notes API, or `Edit` when Obsidian is
   closed. Quote values that contain `: `.
-- **Broken link, orphan, tag variant, duplicate.** One at a time, the user's call. Merging two
-  notes rewrites every link to the one that goes, so list those links first. Rename a tag with
-  Obsidian's Tag Wrangler, or note by note.
+- **Anything the sheet does not cover** (an old orphan, a link no proposal fits, merging a
+  duplicate). One at a time, the user's call. Merging two notes rewrites every link to the one
+  that goes, so list those links first.
 - **Mark the report when you're done.** After applying fixes from a weekly report, update the
   frontmatter of `_AI/tmp/health/<date>.md` (the weekly run writes `status: open`): set
   `status: applied` (or `partly applied` while findings that need the user's call are still
@@ -94,14 +116,16 @@ A scheduled task (`vault-health-weekly`, Monday 07:30) starts
 
 - `<date>.md`: the report
 - `proposals.jsonl`: description proposals, cumulative, so a failed one is retried next week
-- `<date>-proposals.jsonl` and `<date>-review.md`: this week's sheet
+- `<date>-proposals.jsonl` and `<date>-review.md`: this week's description rows;
+  `<date>-stale-proposals.jsonl`: new descriptions for stale ones
+- `<date>-fixes.md` and `<date>-fixes.jsonl`: the fix sheet (*Fix* above)
 - `<date>-tmp.md`: the tmp housekeeping sort
 
 It never acks and never writes a note. It needs the machine awake and the app running; if they
 aren't, the task runs the next time the app opens. The Monday review (`personal-assistant`)
-runs the *Report* steps above and offers the sheet.
+runs the *Report* steps above and offers the fix sheet.
 
 ## Not here yet
 
-Link-fix proposals, orphan triage, auto-apply for unlabelled notes, and more checks are roadmap
-#46. Add them here as *Fix* entries, not as new skills.
+Auto-apply for unlabelled notes once a kind has come back clean for a few weeks, the orphan
+backlog, and more checks are roadmap #46. Add them here as *Fix* entries, not as new skills.

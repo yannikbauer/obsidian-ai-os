@@ -113,7 +113,7 @@ not by the model's good intentions.
 
 **Notes.** Every note carries a one-line `description` and, where needed, a sensitivity label.
 Search by meaning runs locally (an English question finds a German note), and a weekly
-read-only health report finds broken links, duplicates and descriptions gone stale.
+read-only vault health report finds broken links, duplicates and descriptions gone stale.
 → [Notes: metadata, search and maintenance](guide/notes.md)
 
 **The week.** Weekday digests of newsletters and job alerts, with an inbox you can trust
@@ -173,7 +173,7 @@ public project ──fetch only──▶ <vault>/_AI (git) ──push when you a
 ## What it can't do yet
 
 - **No always-on agent.** Things run when you open a session or a scheduled task starts one
-  (the digests, the health report, a morning check-in; all optional). Nothing watches in
+  (the digests, the vault health report, a morning check-in; all optional). Nothing watches in
   between. ([Always on](guide/always-on.md))
 - **The safety checks work in Claude Code only.** They are Claude Code hooks; another agent
   tool reads the same skills but meets none of them ([Other harnesses](guide/harnesses.md)).
@@ -181,7 +181,8 @@ public project ──fetch only──▶ <vault>/_AI (git) ──push when you a
   its target in a variable, can still read a note labelled private without asking.
 - **No automatic model routing yet.** Every request goes to Claude, unless a skill picks a
   local model for its job.
-- **The vault health check only reports.** Fixing what it finds is mostly by hand.
+- **Vault repair asks first.** Each week's fixes come as one sheet you tick; nothing applies on
+  its own, and the old orphan backlog is left alone.
 - **No automated tests of behaviour.** The scripts and hooks have tests; what the skills do
   is checked only by use.
 - **Learning stays human-approved.** Lessons become changes to files only through a diff
@@ -199,8 +200,8 @@ Direction rather than plan: no dates, no ordering.
   serves search and private-note reads ([The gateway](guide/notes.md#the-gateway-mcp)).
   Later, routing each request to a local or cloud model by sensitivity and task.
   <!-- roadmap: 48 --> <!-- roadmap: 52 --> <!-- roadmap: 55 -->
-- **A repair layer for vault maintenance:** fixes proposed from the search index, not just a
-  report. <!-- roadmap: 46 -->
+- **Vault repair that learns:** fix types you always accept apply on their own (never for
+  private notes), and the orphan backlog grouped into proposed hub notes. <!-- roadmap: 46 -->
 - **Tests of behaviour, not just of scripts,** so rules written in prose can be checked
   too. <!-- roadmap: 35 -->
 
@@ -218,7 +219,7 @@ Direction rather than plan: no dates, no ordering.
 |---|---|
 | [Architecture](guide/architecture.md) | understand the layout, the file tree, and what `install.sh` creates |
 | [Tools, connectors and interfaces](guide/tools.md) | connect mail, calendar and tasks, see one working set of connectors and plugins, or check which Obsidian plugins matter |
-| [Notes](guide/notes.md) | set up descriptions, sensitivity labels, search and the weekly health report |
+| [Notes](guide/notes.md) | set up descriptions, sensitivity labels, search and the weekly vault health report |
 | [Everyday skills](guide/everyday.md) | use the digests, transcripts, meals, finances, usage and demo skills |
 | [Daily log](guide/daily-log.md) | run the daily check-in and its numbers |
 | [Advisors](guide/advisors.md) | set up advisor personas across computer and phone |

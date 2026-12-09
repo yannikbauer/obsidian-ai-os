@@ -120,7 +120,7 @@ written at install time instead of committed.
     │   ├── sensitivity.local       folders whose notes are private or secret
     │   ├── search-index.local      what the search index skips, and which folders are third-party
     │   ├── vault-mcp.local         the gateway's local and zero-retention cloud models, and its local-only notes
-    │   ├── vault-health.local      what the health check skips, and its duplicate threshold
+    │   ├── vault-health.local      what the vault health check skips, and its duplicate threshold
     │   ├── onboarding.local        guided-setup progress, one line per step; fresh installs only
     │   └── README.md               what reads each knob, and how each one degrades
     │
@@ -150,7 +150,7 @@ written at install time instead of committed.
     │   └── skills/               capabilities, loaded on demand
     │       ├── personal-assistant/   the orchestrator — cross-tool workflows
     │       ├── obsidian/             notes: the always-present substrate
-    │       ├── vault-maintenance/    weekly health report on the vault, and fixes on confirmation
+    │       ├── vault-maintenance/    weekly vault health report, and fixes on confirmation
     │       ├── calendar/  clickup/  mail/    one per tool role
     │       ├── transcripts/          meeting & memo transcripts: triage, distill, recall
     │       ├── newsletter-digest/    weekly cross-source digest of newsletters
@@ -183,7 +183,8 @@ written at install time instead of committed.
     │   ├── vault-search.py       hybrid search over the notes: local embeddings + keywords, one SQLite file
     │   ├── vault-mcp/            the vault gateway: search over MCP, and a consent dialog for who reads a private note
     │   ├── vault-health.py       vault maintenance: read-only report on frontmatter, descriptions, links, tags, duplicates
-    │   ├── vault-health-weekly.sh  the unattended weekly run: report + description proposals into tmp/health/
+    │   ├── vault-health-weekly.sh  the unattended weekly run: report, description proposals and the fix sheet into tmp/health/
+    │   ├── vault-repair.py       vault maintenance: propose fixes on one sheet; apply the ticked ones, guarded and logged
     │   ├── advisor-stub.py       builds an advisor's paste-ready Claude project stub from its prompt note
     │   ├── goodreads-snapshot.js  read-only Goodreads shelf snapshot, run in a signed-in browser tab
     │   ├── daily-log-stats.py    numbers from the daily-log notes: weekly averages, two-weekly summaries
@@ -258,7 +259,7 @@ safe to re-run:
 | `config/sensitivity.local` | template | folders whose notes are private or secret; all comments by default, so only frontmatter labels count |
 | `config/search-index.local` | template | which folders the search index skips or flags as third-party; all comments by default, so the built-in defaults apply |
 | `config/vault-mcp.local` | template | which local and cloud models the gateway offers for private notes; ships with one local model and no cloud models |
-| `config/vault-health.local` | template | which folders the health check skips, which notes need no description; all comments by default |
+| `config/vault-health.local` | template | which folders the vault health check skips, which notes need no description; all comments by default |
 | `config/onboarding.local` | template | guided-setup progress; scaffolded only on a fresh install (blank `me.md`), so an existing install is never offered the newcomer's tour |
 | `integrations/` | — | **empty on purpose**: a file's existence is the on-switch, so a placeholder here would read as a half-configured tool. The `setup` skill writes the real files. |
 

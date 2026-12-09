@@ -74,7 +74,7 @@ tool is missing, and the `setup` skill writes the integration files for whatever
 | transcription | MacWhisper | writes files into the vault (no server) | `transcripts` |
 | activity data | a sports-watch data aggregator | account connector | `daily-log` suggestions |
 | spreadsheets | Google Sheets and Drive | account connector | budgeting and report sheets |
-| scheduled runs | the desktop app's scheduled tasks | built in | digests, health report, check-in |
+| scheduled runs | the desktop app's scheduled tasks | built in | digests, vault health report and repair proposals, check-in |
 | browser | Claude in Chrome | browser extension | job-board passes, web reading |
 | phone apps | computer use + a mirror window | built in | `phone` ([Phone mirror](phone-mirror.md)) |
 | phone notifications | Telegram bot, via n8n or a script | self-registered MCP server | `daily-log` ([Phone notifications](#phone-notifications-telegram-optional)) |

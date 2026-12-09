@@ -10,6 +10,7 @@
   vault-health.py report [--all]   findings new since the user last saw a report (--all: every finding)
   vault-health.py ack              mark the current findings as seen: run it right after showing a report
   vault-health.py missing          paths of notes without a description, for propose.py
+  vault-health.py stale            paths of notes whose description went stale, for propose.py
   vault-health.py tmp [--all|--trash]  sort _AI/tmp/ into keep / stale / to classify; --trash moves
                                    the stale ones to the macOS Trash (only on the user's word)
 
@@ -25,9 +26,11 @@ baseline: per note, a hash of the description plus the body's word count and hea
 note seen for the first time, or whose description changed, gets a fresh baseline.
 
 Paths and link targets only, never note text: the report is safe to show for private notes.
-Settings in config/vault-health.local (see templates/vault-health.template.local).
+Settings in config/vault-health.local (see templates/vault-health.template.local); its
+`ignore = kind | path | detail` lines drop a finding for good. Fixes: tools/vault-repair.py.
 """
-import argparse, collections, datetime, fnmatch, hashlib, json, os, re, sqlite3, sys, urllib.parse
+import argparse, collections, datetime, fnmatch, hashlib, json, os, re, sqlite3, sys, unicodedata, urllib.parse
+from difflib import SequenceMatcher
 from pathlib import Path
 
 try:
@@ -47,8 +50,12 @@ DEFAULTS = {
     "listed_types": "",  # frontmatter `type` values a Base lists (opportunity, recipe): never orphans
     "periodic": r"\d{4}-(?:\d{2}-\d{2}|\d{2}-W\d{2}|W\d{2})",  # a broken link to a date note is expected
     "dup_cosine": "0.92",  # bge-m3: yearly series (2018 Goals, 2019 Goals) sit at 0.88
+    "protect_callouts": "",  # callout types no fix may edit, e.g. Goals (vault-repair.py)
 }
 NEVER = ("/.obsidian/", "/.trash/", "/.git/")
+# Scratch links nothing: the fix sheet names each new orphan as [[Note]], and a snapshot in
+# tmp/ repeats every link of its note. Counted, they made the orphans vanish (2026-12-09).
+SCRATCH = ("_AI/tmp/", "tmp/")
 FM = re.compile(r"\A---\n(.*?\n)?---\n", re.S)
 CAP = 25
 COPY = re.compile(r"(?: \d| copy|[ _-]v\d+)$")
@@ -58,9 +65,9 @@ FIXERS = {
     "yaml": "fix by hand, or tools/frontmatter-set.py once it parses (it quotes values)",
     "nodesc": "`vault-health.py missing | tools/frontmatter-polish/propose.py …`, review, then `frontmatter-set.py --from-jsonl`",
     "stale": "re-propose: `printf '%s\\n' <paths> | propose.py …`, apply with `frontmatter-set.py --from-jsonl … --replace`",
-    "broken": "your call per link: fix the target, create the note, or unlink",
-    "orphan": "your call: link it from a hub note, or leave it (search still finds it)",
-    "tag": "your call: pick one spelling; rename with Obsidian's Tag Wrangler",
+    "broken": "proposed in this week's fix sheet (`vault-repair.py propose`); else fix the target, create the note, or unlink",
+    "orphan": "a new orphan gets a hub proposal in the fix sheet; else link it from a hub, or leave it (search still finds it)",
+    "tag": "proposed in the fix sheet: rename to the majority spelling",
     "dup": "your call: merge, and rewrite every link that pointed at the one that goes",
 }
 TITLES = {"yaml": "Frontmatter that is not valid YAML", "nodesc": "Missing description",
@@ -70,15 +77,43 @@ TITLES = {"yaml": "Frontmatter that is not valid YAML", "nodesc": "Missing descr
 
 def load_config():
     cfg = dict(DEFAULTS)
+    cfg["ignore"] = []
     if CONFIG.exists():
         for line in CONFIG.read_text().splitlines():
             line = line.split("#", 1)[0].strip()
             if "=" in line:
                 k, v = (s.strip() for s in line.split("=", 1))
-                cfg[k] = v
-    for k in ("exclude", "skip", "listed_types"):
+                if k == "ignore":  # repeatable: one finding per line, `kind | path glob | detail`
+                    parts = [x.strip() for x in v.split("|")] + ["", ""]
+                    cfg["ignore"].append(tuple(parts[:3]))
+                else:
+                    cfg[k] = v
+    for k in ("exclude", "skip", "listed_types", "protect_callouts"):
         cfg[k] = [g.strip() for g in cfg[k].split(",") if g.strip()]
     return cfg
+
+
+def ident(f):
+    """A finding's identity, stable across weeks: (kind, path, detail). Counts and scores
+    drop out, so an ignore entry keeps matching while a tag's tally or a pair's score moves."""
+    kind, path, detail = f
+    if kind in ("broken-periodic", "broken-wanted"):
+        kind = "broken"
+    if kind == "tag":
+        m = re.match(r"#(\S+) \(", detail)
+        return kind, "", m.group(1) if m else detail
+    if kind == "dup":
+        m = re.search(r"(?:as|to) (.+)$", detail)
+        return kind, path, m.group(1) if m else detail
+    if kind in ("broken",):
+        return kind, path, detail
+    return kind, path, ""
+
+
+def ignored(f, rules):
+    k, p, d = ident(f)
+    return any(rk == k and fnmatch.fnmatchcase(p, rp or "*") and (rd in ("", "*") or rd == d)
+               for rk, rp, rd in rules)
 
 
 def matches(rel, globs):
@@ -148,9 +183,35 @@ class Resolver:
         return None
 
 
+def norm(name):
+    """Compare names the way a typo differs: case, accents, separators, a plural s, the table pipe."""
+    name = name.rstrip("\\").rsplit("/", 1)[-1]
+    name = unicodedata.normalize("NFKD", name)
+    name = "".join(c for c in name if not unicodedata.combining(c)).lower()
+    name = re.sub(r"[\s_\-–—.,:;()]+", " ", name).strip()
+    return re.sub(r"(?<=\w)s\b", "", name)  # bikes / bike
+
+
+def similar(a, b):
+    """Name similarity 0..1 of two norm()ed names; 0 when their numbers differ (2027 Goals is not 2021 Goals)."""
+    if re.findall(r"\d+", a) != re.findall(r"\d+", b):
+        return 0.0
+    return 1.0 if a == b else SequenceMatcher(None, a, b).ratio()
+
+
+NEAR = 0.8  # from here a name counts as a likely typo of another
+
+
+def wikilinks(text):
+    """The [[...]] matches that are links: [[7]](https://…) is a pasted footnote marker, not one."""
+    return [m for m in WIKI.finditer(text) if not text.startswith("(", m.end())]
+
+
 def link_targets(text):
-    for raw in WIKI.findall(text):
-        t = re.split(r"[|#^]", raw, maxsplit=1)[0].strip()
+    for raw in (m.group(1) for m in wikilinks(text)):
+        # In a table, the alias pipe is escaped: [[Note\\|alias]]. Unescaped, the \\ stayed on the
+        # target and the link read as broken (2026-12-07: Car.md).
+        t = re.split(r"[|#^]", raw.replace("\\|", "|"), maxsplit=1)[0].strip()
         if t and "://" not in t:
             yield t, True
     for raw in MDLINK.findall(text):
@@ -173,6 +234,17 @@ def scan(cfg, baseline):
     notes = [r for r in all_files if r.endswith(".md")]
     scanned = [r for r in notes if not matches(r, cfg["exclude"])]
 
+    names = collections.defaultdict(set)  # norm(name) -> files: to tell a typo from a page not written yet
+    for f in all_files:
+        if f.endswith(".md") and matches(f, cfg["exclude"]):
+            continue
+        base = f.rsplit("/", 1)[-1]
+        names[norm(base[:-3] if base.endswith(".md") else base)].add(f)
+
+    def near(target):
+        n = norm(target)
+        return n in names or any(similar(n, k) >= NEAR for k in names if k)
+
     for rel in notes:
         text, fm, err, body = read_note(VAULT / rel)
         own = rel in scanned
@@ -182,10 +254,13 @@ def scan(cfg, baseline):
             if not hit and not wiki:
                 hit = resolve(target)
             if hit:
-                if hit.lower() != rel.lower():
+                if hit.lower() != rel.lower() and not rel.startswith(SCRATCH):
                     inbound[hit.lower()] += 1
             elif wiki and own:
-                findings.append(("broken-periodic" if periodic.search(target) else "broken", rel, target))
+                # A link to a page not written yet ([[2027 Goals]], [[MySQL]]) is how a vault grows:
+                # only a target close to an existing name is a likely typo, and a finding.
+                kind = "broken-periodic" if periodic.search(target) else "broken" if near(target) else "broken-wanted"
+                findings.append((kind, rel, target))
         if not own:
             continue
         skip = matches(rel, cfg["skip"])
@@ -231,6 +306,7 @@ def scan(cfg, baseline):
 
     pool = [r for r in scanned if not matches(r, cfg["skip"])]
     findings += duplicates(pool, float(cfg["dup_cosine"]))
+    findings = [f for f in findings if not ignored(f, cfg["ignore"])]  # `vault-repair.py apply`, option i
     return list(dict.fromkeys(findings)), new_baseline, sizes  # a link twice in one note is one finding
 
 
@@ -416,7 +492,7 @@ def report(findings, state, show_all, sizes):
     by = collections.defaultdict(list)
     for f in findings:
         by[f[0]].append(f)
-    new = [f for f in findings if key(f) not in prev and f[0] != "broken-periodic"]
+    new = [f for f in findings if key(f) not in prev and f[0] not in ("broken-periodic", "broken-wanted")]
     today = datetime.date.today().isoformat()
     totals = " · ".join(f"{k} {len(by[k])}" for k in TITLES if by[k])
     if not new and not show_all:
@@ -450,6 +526,12 @@ def report(findings, state, show_all, sizes):
     periodic = by["broken-periodic"]
     if periodic:
         out.append(f"Not counted: {len(periodic)} link(s) to date notes that were never created (expected).")
+    wanted = by["broken-wanted"]
+    if wanted:
+        out.append(f"Not counted: {len(wanted)} link(s) to pages not written yet, nothing with a similar name "
+                   f"exists (expected){'' if show_all else '; `report --all` lists them'}.")
+        if show_all:
+            out += [f"- `{p}` — {SECRETISH.sub('…', d)}" for _, p, d in wanted[:CAP * 4]]
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -460,6 +542,7 @@ def main():
     r.add_argument("--all", action="store_true", help="every finding, not only new ones")
     sub.add_parser("ack", help="mark the current findings as seen, and move the stale baseline")
     sub.add_parser("missing")
+    sub.add_parser("stale")
     t = sub.add_parser("tmp", help="housekeeping of _AI/tmp/ and a stray vault-root tmp/")
     t.add_argument("--all", action="store_true", help="also list items not old enough yet")
     t.add_argument("--trash", action="store_true", help="move the stale items to the macOS Trash")
@@ -475,8 +558,9 @@ def main():
         return
     state = load_state()
     findings, baseline, sizes = scan(cfg, state.get("baseline", {}))
-    if a.cmd == "missing":
-        print("".join(f[1] + "\n" for f in findings if f[0] == "nodesc"), end="")
+    if a.cmd in ("missing", "stale"):
+        want = "nodesc" if a.cmd == "missing" else "stale"
+        print("".join(f[1] + "\n" for f in findings if f[0] == want), end="")
         return
     if a.cmd == "report":
         print(report(findings, state, a.all, sizes), end="")

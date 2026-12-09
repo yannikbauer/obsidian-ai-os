@@ -1639,7 +1639,7 @@ fi
 if command -v uv >/dev/null 2>&1; then
   HTMP=$(mktemp -d)
   mkdir -p "$HTMP/_AI/config" "$HTMP/v/_NOTES" "$HTMP/v/Periodic notes" "$HTMP/v/Attachments"
-  printf -- '---\ndescription: Hub for ethics notes.\ntags: [AI]\n---\n# Ethics\n[[Deontology|duties]], [[Road bike#Frame]], [[Nowhere]], [[2026-01-01]], ![[api-key-ABCDEFGH12345678WXYZ.txt]] ![[api-key-AAAABBBBCCCCDDDD1111.txt]]\n```\n[[In code]]\n```\n' > "$HTMP/v/_NOTES/Ethics.md"
+  printf -- '---\ndescription: Hub for ethics notes.\ntags: [AI]\n---\n# Ethics\n[[Deontology|duties]], [[Road bike#Frame]], [[Nowhere]], [[Deontologyy]], [[2026-01-01]], [[7]](https://x.org/cite), ![[api-key-ABCDEFGH12345678WXYZ.txt]] ![[api-key-AAAABBBBCCCCDDDD1111.txt]]\n```\n[[In code]]\n```\n' > "$HTMP/v/_NOTES/Ethics.md"
   printf -- '---\ndescription: Kant and duty ethics.\n---\nDuty. #ai [[#Ai section]] [[Road bike#Ai]] [[Road bike|#AI x]]\n' > "$HTMP/v/_NOTES/Deontology.md"
   printf -- '---\ndescription: An accidental copy.\n---\nDuty again. [[Ideas [shared w A]]] [see [[Road bike]]]\n' > "$HTMP/v/_NOTES/Deontology 1.md"
   printf -- '---\ndescription: Shared ideas.\n---\nideas \\#AI\n' > "$HTMP/v/_NOTES/Ideas [shared w A].md"
@@ -1648,6 +1648,7 @@ if command -v uv >/dev/null 2>&1; then
   printf -- '---\nsensitivity: private\n---\nzeppelin secret text\n' > "$HTMP/v/_NOTES/No desc.md"
   printf 'week\n' > "$HTMP/v/Periodic notes/W01.md"
   printf -- '---\ntype: opportunity\ndescription: A company in the job database.\n---\nnotes\n' > "$HTMP/v/_NOTES/Acme.md"
+  : > "$HTMP/v/Attachments/api-key-ABCDEFGH12345678WXYZ.pdf"; : > "$HTMP/v/Attachments/api-key-AAAABBBBCCCCDDDD1111.pdf"  # near names: likely typos
   printf 'skip = Periodic notes/*\nlisted_types = opportunity, recipe\n' > "$HTMP/_AI/config/vault-health.local"
   VH="$HOOKS/../tools/vault-health.py"
   vh() { env AIOS_DIR="$HTMP/_AI" AIOS_VAULT_DIR="$HTMP/v" AIOS_SEARCH_DB="$HTMP/none.db" AIOS_HEALTH_STATE="$HTMP/h.json" "$VH" "$@" 2>&1; }
@@ -1660,7 +1661,10 @@ if command -v uv >/dev/null 2>&1; then
   hcheck "invalid YAML is reported with its line, not its text" "Bad yaml.md\` — line 2" "offer" "$out"
   hcheck "a missing description is reported" "No desc.md" - "$out"
   hcheck "a skipped folder needs no description" "Missing description: 1 (" "W01" "$(vh report --all | sed -n '/Missing desc/,/^## B/p')"
-  hcheck "a broken link is reported" "— Nowhere" "In code" "$out"
+  hcheck "a broken link with a near name is reported" "— Deontologyy" "In code" "$out"
+  hcheck "a link to a page not written yet is counted, not listed" "1 link(s) to pages not written yet" "— Nowhere" "$out"
+  hcheck "report --all lists the pages not written yet" "\`_NOTES/Ethics.md\` — Nowhere" - "$(vh report --all)"
+  hcheck "a pasted footnote [[7]](url) is not a link" "Vault health" "— 7" "$(vh report --all)"
   hcheck "a link to a never-created date note is expected" "1 link(s) to date notes" - "$out"
   hcheck "alias and heading links resolve" "Broken links: 3 " "Road bike#" "$out"
   hcheck "key-like ids in attachment names are masked" "api-key-…" "ABCDEFGH12345678" "$out"
@@ -1688,8 +1692,10 @@ if command -v uv >/dev/null 2>&1; then
   cp "$HTMP/vh.keep" "$HTMP/_AI/config/vault-health.local"
   printf -- '---\ndescription: Bikes.\n---\n# Road bike\n## Frame\nsize 58\n## Wheels\n## Gears\n' > "$HTMP/v/_NOTES/Road bike.md"
   printf -- '---\ndescription: New.\n---\n# Plan\n' > "$HTMP/v/_NOTES/Fresh.md"
+  mkdir -p "$HTMP/v/_AI/tmp/health"; printf -- '- [ ] [[Fresh]]\n' > "$HTMP/v/_AI/tmp/health/sheet.md"  # a fix sheet links it
   out=$(vh report)
   hcheck "an orphan first seen after the last run is listed" "Fresh.md\`" "Ethics.md\`" "$out"
+  hcheck "a link from _AI/tmp/ (a fix sheet) does not rescue an orphan" "Fresh.md\`" - "$out"
   hcheck "a body that moved under an unchanged description is stale" "Road bike.md\` — 2 heading(s) added" - "$out"
   hcheck "the second run lists only what is new" "Stale description: 1 new" "Bad yaml" "$out"
   printf -- '---\ndescription: Bikes, wheels and gears.\n---\n# Road bike\n## Frame\nsize 58\n## Wheels\n## Gears\n' > "$HTMP/v/_NOTES/Road bike.md"
@@ -1699,11 +1705,11 @@ if command -v uv >/dev/null 2>&1; then
   wk() { env AIOS_DIR="$HTMP/_AI" AIOS_VAULT_DIR="$HTMP/v" AIOS_SEARCH_DB="$HTMP/none.db" AIOS_HEALTH_STATE="$HTMP/h.json" \
            AIOS_HEALTH_OUT="$HTMP/out" HEALTH_BACKEND=ollama HEALTH_MODEL=m OLLAMA_HOST=http://127.0.0.1:9 \
            "$HOOKS/../tools/vault-health-weekly.sh" >/dev/null 2>&1; }
-  printf '[[Gone]]\n' >> "$HTMP/v/_NOTES/Fresh.md"
+  printf '[[Freshh]]\n' >> "$HTMP/v/_NOTES/Fresh.md"
   wk; wk
   D=$(date +%F)
-  hcheck "an unseen finding survives a second weekly run" "— Gone" - "$(cat "$HTMP/out/$D.md" 2>&1)"
-  hcheck "ack marks the shown findings as seen" "nothing new since you last looked" "Gone" "$(vh ack >/dev/null; vh report)"
+  hcheck "an unseen finding survives a second weekly run" "— Freshh" - "$(cat "$HTMP/out/$D.md" 2>&1)"
+  hcheck "ack marks the shown findings as seen" "nothing new since you last looked" "Freshh" "$(vh ack >/dev/null; vh report)"
   hcheck "the weekly run writes a review sheet" "No desc" - "$(cat "$HTMP/out/$D-review.md" 2>&1)"
   hcheck "a failed proposal is retried the next week" "2" - "$(grep -c 'No desc' "$HTMP/out/proposals.jsonl" 2>&1)"
   hcheck "this week's sheet holds one row per note" "1" - "$(grep -c 'No desc' "$HTMP/out/$D-proposals.jsonl" 2>&1)"
@@ -1767,6 +1773,18 @@ if [ "$(cat "$FTMP/v/_NOTES/F.md")" = "$(printf -- '---\ntags:\n  - a\ndescripti
   echo "  ok   frontmatter-set: replacing a folded value removes its continuation lines"
 else
   echo "  FAIL frontmatter-set: a folded value left lines behind" >&2; cat "$FTMP/v/_NOTES/F.md" >&2; FAIL=1
+fi
+# A read-only zone marked `| move-in` (Archive) is still read-only for an edit: the suffix
+# stayed on the glob, so it never matched and Archive was not protected here (2026-12-09).
+mkdir -p "$FTMP/_AI/config" "$FTMP/v/Archive"
+printf '*/Archive/* | move-in\n' > "$FTMP/_AI/config/readonly-zones.local"
+printf 'old\n' > "$FTMP/v/Archive/Old.md"
+out=$(echo "Archive/Old.md" | env AIOS_VAULT_DIR="$FTMP/v" python3 "$FTMP/_AI/tools/frontmatter-set.py" \
+  --key sensitivity --value private --reason t 2>&1)
+if [ "$(cat "$FTMP/v/Archive/Old.md")" = "old" ] && printf '%s' "$out" | grep -q '^readonly'; then
+  echo "  ok   frontmatter-set: a move-in zone is still read-only for an edit"
+else
+  echo "  FAIL frontmatter-set: wrote into a move-in zone" >&2; echo "$out" >&2; FAIL=1
 fi
 rm -rf "$FTMP"
 
@@ -2146,7 +2164,7 @@ NPY
 rm -rf "$NRT"
 
 # --- standalone suites: kept in their own files so parallel work doesn't collide here ---
-for t in install-deps.sh uninstall.sh; do
+for t in install-deps.sh uninstall.sh vault-repair.sh; do
   echo "== $t"
   bash "$(dirname "$0")/$t" || FAIL=1
 done

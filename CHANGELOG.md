@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.0 — 2026-12-09
+
+- **Vault repair.** New `tools/vault-repair.py`: the weekly run now ends with one fix sheet instead of a bare report. It proposes retargets for broken links (name matching plus the search index), a hub note and heading for each new orphan, tag renames to the majority spelling, and refreshed descriptions for stale ones. You tick lines (in Obsidian or in the session) and `apply` writes only those, after a dry run, refusing read-only zones, Templater and tasks blocks, and any note that changed since the proposal. Every change is snapshotted and logged. Private-labelled notes are never pre-ticked.
+- Vault health check: table links with an escaped pipe resolve; a link counts as broken only when a near name exists (pages not written yet are counted, not listed); footnote markers like `[[7]](url)` are skipped; an ignore list in `config/vault-health.local`.
+- `frontmatter-set.py` now honours move-in-only read-only zones (such as an archive folder).
+- Wording: "vault health report" throughout, never a bare "health report".
+
 ## v1.3.0 — 2026-12-09
 
 - New guide, *Versions, updates and backup*: the OS is a git repo with the public project as a fetch-only `upstream` for updates and your own private GitHub copy as `origin` for backup. What is tracked, what never is (your notes, secrets, snapshots, the search index), everyday phrases, moving to a new computer, and plain-git commands.

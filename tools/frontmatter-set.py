@@ -30,7 +30,8 @@ def zones():
     f = os.path.join(AI, "config", "readonly-zones.local")
     if not os.path.exists(f):
         return ["*/Archive/*", "*/Attachments/*"]
-    return [l.strip() for l in open(f) if l.strip() and not l.startswith("#")]
+    # `glob | move-in` marks an archive: a file may be moved in, but an edit is still refused
+    return [l.split("|", 1)[0].strip() for l in open(f) if l.strip() and not l.startswith("#")]
 
 
 def scalar(v):

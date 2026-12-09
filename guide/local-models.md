@@ -8,7 +8,7 @@ default, and where else a local model could earn its place. Optional throughout.
 
 | Job | Model | Where it is set | Why local |
 |---|---|---|---|
-| Embeddings for [vault search](notes.md#vault-search) and the duplicate check in the health report | `bge-m3` (multilingual, 1024 dimensions, about 1.2 GB) | `config/search-index.local` (`model`) | every note gets embedded, so no note has to leave the machine for search to work |
+| Embeddings for [vault search](notes.md#vault-search) and the duplicate check in the vault health report | `bge-m3` (multilingual, 1024 dimensions, about 1.2 GB) | `config/search-index.local` (`model`) | every note gets embedded, so no note has to leave the machine for search to work |
 | Descriptions for notes labelled `private` or `secret`, in the backfill and the weekly health run | a small chat model, default `qwen3.5:9b-32k` | `POLISH_LOCAL_MODEL` for `tools/frontmatter-polish/propose.py` | enforced in code: a labelled note never goes to a cloud model, whatever backend you pick |
 
 Everything else in the OS runs on Claude. Both jobs above degrade instead of failing: without

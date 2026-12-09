@@ -19,6 +19,10 @@
 #             default: \d{4}-(?:\d{2}-\d{2}|\d{2}-W\d{2}|W\d{2})
 # dup_cosine  note-vector similarity from which two notes count as likely
 #             duplicates (needs the search index). default: 0.92
+# protect_callouts
+#             callout types no fix may edit (vault-repair.py), e.g. Goals for
+#             `> [!Goals]-` goal descriptions. A link inside one is not proposed;
+#             a copy of it elsewhere in the note still is. default: none
 # tmp_keep, tmp_state, tmp_scratch, tmp_sensitive
 #             filename globs for `vault-health.py tmp` (matched against names in
 #             _AI/tmp/): kept / hook state / backup or scratch / sensitive. Anything
@@ -26,6 +30,14 @@
 # tmp_days, tmp_state_days, tmp_sensitive_days
 #             age in days from which scratch, hook state and sensitive items are
 #             stale. default: 7, 14, 2
+#
+# ignore      one finding to leave out of the report and the fix sheet for good,
+#             `kind | path glob | detail`; repeat the key, one line per finding.
+#             Written by `vault-repair.py apply` when a sheet line is ticked with
+#             `i`. kind: broken, orphan, tag, dup, stale, nodesc, yaml; detail: the
+#             link target (broken), the tag without # (tag, path empty), the other
+#             note (dup), empty otherwise.
+#             e.g. ignore = broken | _NOTES/SQL.md | MySQL
 #
 # weekly_review
 #             on|off. Whether "plan my week" shows the health findings. Off on a
