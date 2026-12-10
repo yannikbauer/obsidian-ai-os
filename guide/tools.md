@@ -150,6 +150,81 @@ without sending anything. The script route is now ready.
 Docker Desktop does not start on its own after a reboot unless you turn that on in its settings;
 the `daily-log` skill falls back to the script when n8n is unreachable.
 
+### Two-way: answer from Telegram (optional)
+
+`tools/telegram-inbox.py` lets you write back to the same bot. It is a small daemon on the Mac that
+asks Telegram for new messages (long polling) and answers only messages whose sender and private
+chat are your `telegram-aios-chat-id`. Everything else is dropped without a reply.
+
+| You send | It does |
+|---|---|
+| `rc` | tells you how to reach today's check-in from the phone (see below) |
+| `ping` | `pong`, so you know the inbox is up |
+| `help` | the command list |
+| anything else | a one-off `claude -p` in the vault answers briefly, or captures a todo into the task system's inbox |
+
+The free-text session runs in `dontAsk` mode with a short allow list: read and search, look at
+tasks and the calendar, create one task. No shell, no note edits, no sends, no deletes. Every hook
+still applies, so private notes stay behind the privacy guard, and the prompt forbids quoting them
+into Telegram. Your message reaches `claude` on stdin, not on its command line. The token never
+leaves the Keychain except inside the daemon's own HTTPS calls. The audit log
+(`_AI/tmp/telegram-inbox/audit.log`) records time, command and ok, never content.
+
+**Why polling, not n8n or a webhook.** A webhook needs a public URL, so a tunnel into this Mac. The
+n8n Telegram Trigger is a webhook too. n8n's Docker container also can't run the Mac's `claude`
+or read its Keychain. Polling opens nothing: the Mac asks, Telegram answers. n8n stays the
+send route.
+
+**One poller per bot.** Telegram serves `getUpdates` to one consumer per bot token. A second
+inbox, the official Telegram channel plugin, or a webhook on the same bot makes Telegram answer
+`409 Conflict`. The inbox says so in its log and backs off instead of fighting. Want both? Give
+the other one its own bot.
+
+**`rc` and Remote Control.** The desktop app connects new sessions to Remote Control by default,
+and the check-in task switches it on, so the live check-in usually appears in the Claude app's
+Code tab already. If it doesn't, the desktop app also serves the vault folder itself: from the
+phone, start a new session in that folder and say *"wake today's check-in and turn on Remote
+Control for it"* (or do the check-in right there). `rc` replies with these steps; the inbox can't
+switch Remote Control on by itself. A separate `claude remote-control` server isn't needed, and
+can't run anyway while the desktop app serves the folder.
+
+**Switch it on.** Check first, without sending anything:
+
+```bash
+_AI/tools/telegram-inbox.py --check
+```
+
+Then install the launchd agent (persistent: it starts at login and restarts if it stops). Run
+this from the vault folder:
+
+```bash
+mkdir -p _AI/tmp/telegram-inbox && PY=$(/usr/bin/python3 -c 'import sys; print(sys.executable)') && sed -e "s|__AI_DIR__|$PWD/_AI|g" -e "s|__HOME__|$HOME|g" -e "s|__PYTHON__|$PY|g" _AI/templates/launchd/telegram-inbox.plist > ~/Library/LaunchAgents/aios.telegram-inbox.plist && echo "$PY"
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/aios.telegram-inbox.plist
+```
+
+**If the vault is in `Documents`** (or Desktop, iCloud Drive): a background service gets no
+permission pop-up, so the log shows *Operation not permitted*. Give the python3 path the first
+command printed Full Disk Access (System Settings → Privacy & Security → Full Disk Access, +,
+cmd+shift+G, paste the path), then `launchctl kickstart -k gui/$(id -u)/aios.telegram-inbox`.
+It must be that path, not `/usr/bin/python3`: macOS checks the binary that actually runs. The
+grant covers every script that python3 runs, not only the inbox.
+
+Send `ping` to the bot. On the first start, messages sent before the inbox existed are skipped,
+not answered. Errors go to `_AI/tmp/telegram-inbox/launchd.log`.
+
+**Switch it off.**
+
+```bash
+launchctl bootout gui/$(id -u)/aios.telegram-inbox
+```
+
+Then move `~/Library/LaunchAgents/aios.telegram-inbox.plist` to the Trash. `setup/uninstall.sh`
+never loads or stops agents. It names any agent that runs a script in this `_AI/` and prints the
+`bootout` line, because once `_AI/` is in the Trash a kept-alive agent would fail every 30 seconds.
+
 ## Troubleshooting
 
 **The guided setup isn't offered after install.** Skills and safety checks load only when a

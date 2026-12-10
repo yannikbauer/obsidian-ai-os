@@ -12,7 +12,8 @@
 #      and .claude/ itself, only if nothing else is left in it.
 #   2. Moves _AI/ (the OS, with your me.md, maps, history and config) to the Trash.
 #   3. Lists what it cannot remove: your private git remote, account connectors,
-#      scheduled tasks, MCP servers registered for the vault, Obsidian plugins.
+#      scheduled tasks, launchd agents, MCP servers registered for the vault, Obsidian
+#      plugins.
 #
 # It never touches a note, and it never deletes: everything it removes goes to the
 # Trash, from which it can be put back. A file you edited (a root CLAUDE.md with your
@@ -214,6 +215,19 @@ leftovers () {
     echo "      They would run against a vault without the OS. Delete each in the app's"
     echo "      Scheduled list (the live copies sit in ~/.claude/scheduled-tasks/)."
   fi
+
+  # launchd agents (the Telegram inbox, templates/launchd/) are machine-wide and run a
+  # script inside this _AI. With KeepAlive, an agent whose script went to the Trash
+  # restarts every 30 s and fails. install.sh never loads one, so this only names them.
+  local agents=() a
+  for a in "$HOME"/Library/LaunchAgents/*.plist; do
+    [ -f "$a" ] && grep -Fq "$AI_DIR/" "$a" && agents+=("$a")
+  done
+  for a in "${agents[@]+"${agents[@]}"}"; do
+    echo "  • launchd agent running a script in this _AI: ${a#"$HOME"/}"
+    echo "      Stop it first: launchctl bootout gui/\$(id -u)/$(basename "$a" .plist)"
+    echo "      then move the file to the Trash."
+  done
 
   local cj="$HOME/.claude.json" jq_bin=
   for _j in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do [ -x "$_j" ] && { jq_bin=$_j; break; }; done

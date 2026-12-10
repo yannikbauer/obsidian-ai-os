@@ -35,6 +35,11 @@ TRSH
   # id for another vault whose path starts with this one's ("a 2").
   printf 'Working directory: %s/_AI\n' "$V" > "$UNT/home/.claude/scheduled-tasks/vault-health-weekly/SKILL.md"
   printf 'Work in the vault at "%s 2".\n' "$V" > "$UNT/home/.claude/scheduled-tasks/daily-log-checkin/SKILL.md"
+  # launchd agents are machine-wide too: one runs this _AI's inbox, one another vault's.
+  mkdir -p "$UNT/home/Library/LaunchAgents"
+  sed -e "s|__AI_DIR__|$V/_AI|g" -e "s|__HOME__|$UNT/home|g" "$ROOT/templates/launchd/telegram-inbox.plist" \
+    > "$UNT/home/Library/LaunchAgents/aios.telegram-inbox.plist"
+  printf '<string>%s 2/_AI/tools/x.py</string>\n' "$V" > "$UNT/home/Library/LaunchAgents/other.vault.plist"
   mkdir -p "$V/_AI/config"   # a search without cloud models: no Keychain key is this vault's
   printf 'cloud_models =\n' > "$V/_AI/config/vault-mcp.local"
   printf '{"permissions":{"deny":[]}}\n' > "$V/.claude/settings.local.json"   # the user's own
@@ -50,6 +55,8 @@ TRSH
   case "$out" in *"claude mcp remove other"*) ufail "named an MCP server that is not the vault's" ;; *) uok "leaves unrelated MCP servers out" ;; esac
   case "$out" in *"scheduled tasks"*"vault-health-weekly"*) uok "names a scheduled task set up for this vault" ;; *) ufail "scheduled task leftover missing" ;; esac
   case "$out" in *"daily-log-checkin"*) ufail "named another vault's scheduled task" ;; *) uok "leaves another vault's scheduled tasks out" ;; esac
+  case "$out" in *"launchd agent"*"aios.telegram-inbox.plist"*"launchctl bootout gui/"*"aios.telegram-inbox"*) uok "names this _AI's launchd agent and how to stop it" ;; *) ufail "launchd agent leftover missing" ;; esac
+  case "$out" in *"other.vault.plist"*) ufail "named another vault's launchd agent" ;; *) uok "leaves another vault's launchd agents out" ;; esac
   case "$out" in *"Keychain"*) ufail "named a Keychain item though this vault's search uses no cloud model" ;; *) uok "no Keychain item without a cloud model here" ;; esac
   case "$out" in *".claudeignore — has lines the template lacks: Private stuff/"*) uok "names the extra .claudeignore lines it keeps" ;; *) ufail ".claudeignore extra lines not named" ;; esac
   case "$out" in *"templater-obsidian"*) uok "names an Obsidian plugin setup may have installed" ;; *) ufail "plugin leftover missing" ;; esac

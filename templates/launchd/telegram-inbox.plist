@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  launchd agent for tools/telegram-inbox.py: the two-way Telegram inbox, kept running.
+  A template: install it only on the user's word (it is persistent configuration).
+  Fill in __AI_DIR__ (absolute path of _AI), __HOME__ and __PYTHON__ (the real python3
+  binary, not the /usr/bin/python3 shim: macOS grants Full Disk Access per launched path), copy it to
+  ~/Library/LaunchAgents/aios.telegram-inbox.plist, then bootstrap it. Steps, and how to
+  take it out again: guide/tools.md, "Two-way: answer from Telegram".
+  Logs hold errors only (the 409 notice, a failed handler), never message content or the token.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>aios.telegram-inbox</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>__AI_DIR__/tools/telegram-inbox.py</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>__AI_DIR__/tmp/telegram-inbox/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>__AI_DIR__/tmp/telegram-inbox/launchd.log</string>
+</dict>
+</plist>

@@ -176,6 +176,7 @@ written at install time instead of committed.
     │   ├── usage.sh              token usage, read from Claude Code's own logs
     │   ├── macwhisper-live.sh    a recording's transcript, live, from MacWhisper's database
     │   ├── telegram-push.sh      send-only Telegram message to the user (fallback when n8n is down); secrets in Keychain
+    │   ├── telegram-inbox.py     two-way Telegram: long-poll inbox for the one allowlisted chat; rc, ping, help, free text to a narrow claude -p
     │   ├── n8n-mcp-headers.sh    headersHelper for the local n8n MCP server: bearer token from Keychain, not from config
     │   ├── phonemirror.sh        check the phone mirror (may `adb connect`); rebuild writes its app bundle
     │   ├── phonemirror-launcher.sh   the mirror's launcher: picks USB or Wi-Fi, execs scrcpy
@@ -211,6 +212,7 @@ written at install time instead of committed.
     │
     ├── templates/              skeletons for scaffolding and sharing           generic
     │   ├── integrations/         one per tool pack that ships a template
+    │   ├── launchd/              agents a user may install by hand (the Telegram inbox); install.sh never loads one
     │   └── vault/                note templates onboarding copies into your vault on a yes (.md.template, so Templater never runs them here; shipped .md files name its tags in words, tests check)
     ├── setup/                                                                  generic
     │   ├── install.sh            root glue, scaffolding, and a self-check

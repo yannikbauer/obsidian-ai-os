@@ -46,6 +46,21 @@ them. They need the machine awake and the desktop app running.
   check-in, run an advisor through the `advisors` skill with the whole vault behind it,
   capture a task. Writes still ask you first, and every gate still runs, because it is the
   same session on the same machine.
+- **A scheduled task that isn't reachable: send it a wake-up call.** A scheduled run can't
+  switch Remote Control on for itself, and a run whose process has ended drops off the
+  phone. The desktop app serves the vault folder itself, though, so the phone can always
+  start a *new* session there. Start one and say *"wake today's check-in and turn on
+  Remote Control for it"* (any scheduled task works the same way). That session finds
+  the run with `list_sessions`, wakes it with `send_message`, then calls
+  `set_remote_control` on it; without the wake the switch is refused. A minute later the
+  run shows up in the Code tab. Needs: the Mac awake, the desktop app open, and its
+  setting *Connect new sessions to Remote Control* on (tested with it on, 10 Dec 2026).
+  Or skip the wake-up and do the task right in the new session.
+- **Telegram, both ways (optional).** The bot rings when the check-in is ready, and a
+  background service on the Mac answers what you write back: a quick question about notes,
+  tasks or the calendar, or *"note: …"* to capture a todo. Nothing private comes back over
+  Telegram, which isn't end-to-end encrypted. Setup:
+  [Two-way: answer from Telegram](tools.md#two-way-answer-from-telegram-optional).
 - **On the phone, with the computer off or asleep:** the Claude projects still work from
   their stubs and phone copies, and collect what must reach the vault in a phone inbox,
   which the next session on the computer writes in after you confirm. Less, but never

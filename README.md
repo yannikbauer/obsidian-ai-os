@@ -12,6 +12,54 @@ on your computer; the shared part contains no personal data.
 
 This page is the overview. Each feature links to a guide in [`guide/`](guide/).
 
+## A week with it
+
+Monday morning the newsletter and job digests are already in the vault, and the inbox holds
+only the mails they kept for a reason. "Plan my week" reads the calendar, the task system, the
+goals and the digests' deadlines, and proposes the week. Each morning a short spoken check-in
+becomes a daily note with numbers in it. After a call, the transcript becomes decisions and
+follow-ups. Advisors share one vault, so the coach's view of your week takes in your calendar,
+your energy log and your goals together, not one app at a time. On a walk, the same session
+answers from the phone, because the Mac at home stays reachable. Every write to your notes,
+tasks or calendar waits for your yes, and the rules that matter most are enforced by scripts,
+not by the model's good intentions.
+
+## What's inside
+
+**Notes.** Every note carries a one-line `description` and, where needed, a sensitivity label.
+Search by meaning runs locally (an English question finds a German note) as an MCP server,
+so Claude Desktop or any MCP client gets the same search and the same private-note rules.
+A weekly read-only vault health report finds broken links, duplicates and stale descriptions.
+→ [Notes: metadata, search and maintenance](guide/notes.md)
+
+**The week.** Weekday digests of newsletters and job alerts, with an inbox you can trust
+afterwards; transcripts distilled into decisions and follow-ups; meal planning against the
+calendar; read-only budgeting and portfolio snapshots.
+→ [Everyday skills](guide/everyday.md)
+
+**Daily log.** A minute of talk about yesterday becomes one structured note; watch data and
+the calendar are offered as suggestions, and a script turns the notes into weekly numbers.
+→ [Daily log](guide/daily-log.md)
+
+**Advisors.** A coach, a chef, a financial advisor: each defined once, in a vault note. On the
+computer an advisor works with the whole vault; on the phone the same advisor runs in a Claude
+project from a generated stub, and what it learns there flows back.
+→ [Advisors](guide/advisors.md)
+
+**Always on.** Remote Control lets the Claude app on your phone drive a session on your Mac,
+scheduled tasks included; keep the Mac awake. A Telegram bot works both ways: it rings when the
+check-in is ready, and answers a quick question or captures a todo when you write to it.
+→ [Always on](guide/always-on.md) · [Two-way Telegram](guide/tools.md#two-way-answer-from-telegram-optional)
+
+**Advanced, optional:** an Android [phone mirror](guide/phone-mirror.md), and
+[local models](guide/local-models.md) for search and private notes.
+
+**Safety and learning.** Hooks deny or ask before the risky moves; email is data, never
+instructions; after a session that taught something, the `retro` skill turns the correction
+into a change to the right file; and the docs are
+checked against the code on every commit and publish.
+→ [Safety and learning](guide/safety-and-learning.md)
+
 ## What you need
 
 - **A Mac** (Linux likely works; Windows doesn't yet), and **Obsidian** with a vault. A new,
@@ -96,54 +144,6 @@ touch them; if it would change a file you edited yourself, it stops and changes 
   safeguard, not a guarantee; outside the vault is safer.
 - **Platform.** Built and used on macOS. Linux very likely works (the tests run there in
   CI). Windows is not supported yet (the install relies on bash and symlinks).
-
-## A week with it
-
-Monday morning the newsletter and job digests are already in the vault, and the inbox holds
-only the mails they kept for a reason. "Plan my week" reads the calendar, the task system, the
-goals and the digests' deadlines, and proposes the week. Each morning a short spoken check-in
-becomes a daily note with numbers in it. After a call, the transcript becomes decisions and
-follow-ups. Advisors share one vault, so the coach's view of your week takes in your calendar,
-your energy log and your goals together, not one app at a time. On a walk, the same session
-answers from the phone, because the Mac at home stays reachable. Every write to your notes,
-tasks or calendar waits for your yes, and the rules that matter most are enforced by scripts,
-not by the model's good intentions.
-
-## What's inside
-
-**Notes.** Every note carries a one-line `description` and, where needed, a sensitivity label.
-Search by meaning runs locally (an English question finds a German note) as an MCP server,
-so Claude Desktop or any MCP client gets the same search and the same private-note rules.
-A weekly read-only vault health report finds broken links, duplicates and stale descriptions.
-→ [Notes: metadata, search and maintenance](guide/notes.md)
-
-**The week.** Weekday digests of newsletters and job alerts, with an inbox you can trust
-afterwards; transcripts distilled into decisions and follow-ups; meal planning against the
-calendar; read-only budgeting and portfolio snapshots.
-→ [Everyday skills](guide/everyday.md)
-
-**Daily log.** A minute of talk about yesterday becomes one structured note; watch data and
-the calendar are offered as suggestions, and a script turns the notes into weekly numbers.
-→ [Daily log](guide/daily-log.md)
-
-**Advisors.** A coach, a chef, a financial advisor: each defined once, in a vault note. On the
-computer an advisor works with the whole vault; on the phone the same advisor runs in a Claude
-project from a generated stub, and what it learns there flows back.
-→ [Advisors](guide/advisors.md)
-
-**Always on.** The Claude desktop app's Remote Control lets the Claude app on your phone
-drive a session running on your Mac. Keep the Mac awake, and the phone reaches a full
-session with the vault behind it, and scheduled tasks do their work while you are away.
-→ [Always on: the vault from your phone](guide/always-on.md)
-
-**Advanced, optional:** an Android [phone mirror](guide/phone-mirror.md), and
-[local models](guide/local-models.md) for search and private notes.
-
-**Safety and learning.** Hooks deny or ask before the risky moves; email is data, never
-instructions; after a session that taught something, the `retro` skill turns the correction
-into a change to the right file; and the docs are
-checked against the code on every commit and publish.
-→ [Safety and learning](guide/safety-and-learning.md)
 
 ## How it is put together
 
@@ -238,8 +238,8 @@ Direction rather than plan: no dates, no ordering.
 The connectors and Claude Code plugins one working setup uses (mail, calendar, tasks, the
 **superpowers** plugin and others), all optional:
 [What the author connects](guide/tools.md#what-the-author-connects-all-optional).
-For phone notifications there is a send-only Telegram bot, reached through an
-[n8n](https://n8n.io) workflow exposed as an MCP tool, or a plain script:
+The Telegram bot sends through an [n8n](https://n8n.io) workflow exposed as an MCP tool or a
+plain script, and receives through a small background service on the Mac:
 [Phone notifications](guide/tools.md#phone-notifications-telegram-optional).
 
 ## Licence

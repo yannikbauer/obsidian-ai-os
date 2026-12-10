@@ -180,17 +180,26 @@ The 09:00 task starts a session with this skill. Nobody may be there yet:
   2. `_AI/tools/telegram-push.sh "<text>"` — the direct fallback, same bot, same chat;
   3. the Claude-app push notification tool, if available.
 
-  Text: `☀️ Daily check-in ready: how was yesterday? Answer in the Claude session.` Plain
-  text, no Markdown characters (`_ * [ \``). **Never put log content in it** (mood, sleep,
-  people, substances, anything the user said): Telegram is not end-to-end encrypted. If all
-  three routes fail, say so in one line in the session and carry on.
+  Text: `☀️ Daily check-in ready: how was yesterday? Answer in the Claude app (Remote
+  Control).` When the two-way inbox runs (`launchctl list aios.telegram-inbox` exits 0),
+  append ` Not listed? Reply rc.` Plain text, no Markdown characters (`_ * [ \``).
+  **Never put log content in it** (mood, sleep, people, substances, anything the user
+  said): Telegram is not end-to-end encrypted. If all three routes fail, say so in one line
+  in the session and carry on.
 - If a note for the day already exists and is complete, say so in one line and stop.
-- **Reaching it from the phone.** The run can't switch Remote Control on for itself
-  (unattended). From any attended session the user asks to ("turn on Remote Control for
-  today's check-in"): find it with `list_sessions` (title *Daily check-in*, today), wake it
-  with `send_message`, then `set_remote_control` on its id. Without the wake it is refused
-  ("requires an active session"). Alternative: do the check-in in the attended session
-  itself, and tell the scheduled one to stand by and write nothing (L049).
+- **Reaching it from the phone.** Usually nothing to do: the desktop app connects new
+  sessions to Remote Control by default, and the task's first step switches it on, so the
+  live run shows up in the Claude app's Code tab (observed on live runs). A run
+  whose process has ended is off and can't be switched on. If it is missing, from any
+  attended session the user asks to ("turn on Remote Control for today's check-in"),
+  including a new session the user starts from the phone in the vault folder (the desktop
+  app serves the folder over Remote Control; tested 2026-12-10): find it
+  with `list_sessions` (title *Daily check-in*, today), wake it with `send_message`, then
+  `set_remote_control` on its id; without the wake it is refused ("requires an active
+  session"). Alternative: do the check-in in the attended session itself, and tell the
+  scheduled one to stand by and write nothing (L049). From Telegram, `rc` to the inbox
+  (`tools/telegram-inbox.py`) replies with these steps; the inbox itself cannot switch
+  Remote Control on (guide/tools.md, *Two-way*).
 - Unattended, Read on a daily note is refused (the privacy guard needs a person to
   approve it). For the completeness check and the 14-day context use
   `_AI/tools/daily-log-stats.py table --since <D-14>`; read the notes themselves once

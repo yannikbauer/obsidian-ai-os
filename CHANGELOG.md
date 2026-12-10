@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.5.0 — 2026-12-10
+
+**Two-way Telegram.** The AIOS bot now answers back. `tools/telegram-inbox.py` is a small background service (launchd) that long-polls the bot, so nothing on your Mac is exposed: only your own chat is answered, `ping` checks it is alive, and anything else goes to a narrow Claude run that answers a quick question about notes, tasks or the calendar, or captures a todo. Nothing private is sent back over Telegram. Setup, including Full Disk Access for vaults under Documents: guide/tools.md, "Two-way".
+
+**Waking a scheduled task from the phone.** The desktop app serves the vault folder over Remote Control, so the phone can always start a new session there and ask it to wake a scheduled run and switch Remote Control on for it. Documented in guide/always-on.md; the check-in reminder and `rc` point at it.
+
+**README.** "A week with it" and "What's inside" now come first, before requirements and install.
+
+Also: the installer's launchd template takes the real python3 path, and uninstall names any agent that runs a script in `_AI/`.
+
 ## v1.4.2 — 2026-12-09
 
 Installer on Linux: when jq is missing, the installer now names the package manager (`sudo apt install jq`) instead of telling you to install Homebrew with a Mac password. The post-install check gives the Linux command too. A test covers the Linux case.

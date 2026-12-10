@@ -2164,7 +2164,7 @@ NPY
 rm -rf "$NRT"
 
 # --- standalone suites: kept in their own files so parallel work doesn't collide here ---
-for t in install-deps.sh uninstall.sh vault-repair.sh; do
+for t in install-deps.sh uninstall.sh vault-repair.sh telegram-inbox.sh; do
   echo "== $t"
   bash "$(dirname "$0")/$t" || FAIL=1
 done
