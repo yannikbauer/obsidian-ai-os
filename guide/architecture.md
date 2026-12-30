@@ -160,6 +160,7 @@ written at install time instead of committed.
     │       ├── advisors/             entry point to the prompt-note advisors (a coach, a chef, …)
     │       ├── finances/             read-only finance snapshots, sheet + advisor-brief upkeep
     │       ├── phone/                drive Android apps through a scrcpy mirror; read-only by default
+    │       ├── remote-control/       switch Remote Control on for another session (scheduled runs)
     │       ├── onboarding/           guided first-time setup: resumable steps, progress in config/
     │       ├── setup/                configure and health-check integrations
     │       ├── update/               pull OS updates from the public repo; personal files untouched

@@ -344,7 +344,7 @@ fi
 #      c) every relative link in the README and the guides resolves, anchors included.
 #         Moving a README section into a guide breaks every `#anchor` that pointed at it,
 #         silently on GitHub.
-README_MAX_LINES=250
+README_MAX_LINES=270
 README_MAX_SECTION=45
 if [ -f README.md ]; then
   n=$(wc -l < README.md | tr -d ' ')

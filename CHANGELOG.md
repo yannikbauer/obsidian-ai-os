@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.1 — 2026-12-30
+
+- README: a new section on why this OS is built on Obsidian, why that works well with AI, and where it stops fitting (teams and company wikis).
+- README: rewritten introduction, which now says plainly that the safety checks work in Claude Code and have gaps; "Recommended companions" removed, since the tools guide covers it.
+- New `remote-control` skill: switch Remote Control on for a scheduled run from a session you have open.
+- Weekly review and planning open with a run sheet of the steps, so you can cut what you don't need.
+
 ## v1.5.0 — 2026-12-10
 
 **Two-way Telegram.** The AIOS bot now answers back. `tools/telegram-inbox.py` is a small background service (launchd) that long-polls the bot, so nothing on your Mac is exposed: only your own chat is answered, `ping` checks it is alive, and anything else goes to a narrow Claude run that answers a quick question about notes, tasks or the calendar, or captures a todo. Nothing private is sent back over Telegram. Setup, including Full Disk Access for vaults under Documents: guide/tools.md, "Two-way".

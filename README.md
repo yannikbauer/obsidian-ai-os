@@ -1,28 +1,22 @@
 # AI OS
 
-A personal AI assistant that lives in your Obsidian vault, driven by Claude Code. It learns
-who you are, finds its way around your notes, and helps across your notes and whichever
-to-do app, calendar and mail you connect: plan the week, review it, digest the inbox, keep
-the vault tidy. Every change to your notes, tasks or calendar asks you first.
+*Your notes as memory. Claude as engine. Rules in code.*
 
-**Who it's for:** anyone with an Obsidian vault and a Claude plan who wants an assistant
-that knows their notes. You don't need to be technical: you paste one prompt, and a guided
-setup asks you questions and does the configuring. Your profile and settings stay private
-on your computer; the shared part contains no personal data.
+**A personal AI operating system for your Obsidian vault.** Your notes become its memory,
+Claude Code its engine, and your calendar, task app and mail its connected tools. On top run
+apps that share all of it: an assistant that plans and reviews your week, daily digests of
+newsletters and job alerts, a spoken morning check-in, advisors such as a coach or a chef, and
+a Telegram bot you can write to.
 
-This page is the overview. Each feature links to a guide in [`guide/`](guide/).
+**It asks before it acts, and the key rules are enforced in code.** Changes to your notes,
+tasks or calendar wait for your yes; mail stays a draft; notes you label private ask before
+they're opened. In Claude Code, scripts check the risky moves rather than trusting the model to
+remember, though they [have gaps](#what-it-cant-do-yet). What it gets wrong becomes a recorded
+lesson, and repeated lessons become rules.
 
-## A week with it
-
-Monday morning the newsletter and job digests are already in the vault, and the inbox holds
-only the mails they kept for a reason. "Plan my week" reads the calendar, the task system, the
-goals and the digests' deadlines, and proposes the week. Each morning a short spoken check-in
-becomes a daily note with numbers in it. After a call, the transcript becomes decisions and
-follow-ups. Advisors share one vault, so the coach's view of your week takes in your calendar,
-your energy log and your goals together, not one app at a time. On a walk, the same session
-answers from the phone, because the Mac at home stays reachable. Every write to your notes,
-tasks or calendar waits for your yes, and the rules that matter most are enforced by scripts,
-not by the model's good intentions.
+**Who it's for:** anyone with an Obsidian vault and a Claude plan. You don't need to be
+technical: paste one prompt, and a guided setup asks you questions and does the configuring.
+Your profile and settings stay on your computer; the shared part contains no personal data.
 
 ## What's inside
 
@@ -55,15 +49,48 @@ check-in is ready, and answers a quick question or captures a todo when you writ
 [local models](guide/local-models.md) for search and private notes.
 
 **Safety and learning.** Hooks deny or ask before the risky moves; email is data, never
-instructions; after a session that taught something, the `retro` skill turns the correction
-into a change to the right file; and the docs are
-checked against the code on every commit and publish.
+instructions; the `retro` skill turns a session's correction into a change to the right file;
+and the docs are checked against the code on every commit and publish.
 → [Safety and learning](guide/safety-and-learning.md)
+
+## A week with it
+
+Monday morning the newsletter and job digests are already in the vault, and the inbox holds
+only the mails they kept for a reason. "Plan my week" reads the calendar, the task system, the
+goals and the digests' deadlines, and proposes the week. Each morning a short spoken check-in
+becomes a daily note with numbers in it. After a call, the transcript becomes decisions and
+follow-ups. Advisors share one vault, so the coach's view of your week takes in your calendar,
+your energy log and your goals together, not one app at a time. On a walk, the same session
+answers from the phone, because the Mac at home stays reachable.
+
+## Why Obsidian
+
+I've been testing note-taking apps for many years, and [Obsidian](https://obsidian.md) is the
+first one that adapts to how I think, rather than me having to adapt to the app.
+
+- **No need to think about where to store things.** I find any note through search, so I don't
+  have to sort notes into folders, but I can if I want to. Tags and links between notes do the
+  job of a folder structure.
+- **As simple or as complex as you like.** Use it for plain text, or add some of the many
+  plugins for tasks, note templates and more. Database views
+  ([Bases](https://obsidian.md/help/bases)) are built in.
+- **No lock-in to a file format.** Notes are Markdown files in a normal folder, readable on any
+  computer, even without Obsidian. The app is free, including for work.
+
+**Why it works so well with AI.** Markdown is what Claude already reads and writes, so your
+notes need no export or conversion. Links and properties show it how notes relate, and its
+edits land in the same files you read. Obsidian's [command line](https://obsidian.md/help/cli)
+lets it operate the app too, for example to install a plugin.
+
+**Best for one person.** A small team can
+[share a vault](https://obsidian.md/help/sync/collaborate), but without live co-editing or
+per-folder permissions. For a company wiki, look elsewhere for now. This OS assumes one vault
+and one owner.
 
 ## What you need
 
-- **A Mac** (Linux likely works; Windows doesn't yet), and **Obsidian** with a vault. A new,
-  empty vault is fine.
+- **A Mac** (Linux likely works, tested in CI; Windows doesn't yet: the install relies on bash
+  and symlinks), and **Obsidian** with a vault. A new, empty vault is fine.
 - **A paid Claude plan** (Pro is enough) and **Claude Code**, Claude's coding tool: install
   it from [claude.com/claude-code](https://claude.com/claude-code) and sign in. It runs in the
   Terminal, in the Claude desktop app's *Code* tab, or in VS Code; any of them will do.
@@ -142,8 +169,6 @@ touch them; if it would change a file you edited yourself, it stops and changes 
   the guided setup can mark it *never read*: sessions won't open, search or change it
   ([Notes](guide/notes.md#note-metadata-descriptions-and-sensitivity)). That is a strong
   safeguard, not a guarantee; outside the vault is safer.
-- **Platform.** Built and used on macOS. Linux very likely works (the tests run there in
-  CI). Windows is not supported yet (the install relies on bash and symlinks).
 
 ## How it is put together
 
@@ -232,15 +257,6 @@ Direction rather than plan: no dates, no ordering.
 | [Working on the OS](guide/working-on-the-os.md) | edit skills and hooks, or add a tool pack |
 | [Versions, updates and backup](guide/version-control.md) | get updates, back up your setup, undo a change, or move to a new computer |
 | [Sharing and publishing](guide/publishing.md) | export, publish, version, and review a public diff |
-
-## Recommended companions
-
-The connectors and Claude Code plugins one working setup uses (mail, calendar, tasks, the
-**superpowers** plugin and others), all optional:
-[What the author connects](guide/tools.md#what-the-author-connects-all-optional).
-The Telegram bot sends through an [n8n](https://n8n.io) workflow exposed as an MCP tool or a
-plain script, and receives through a small background service on the Mac:
-[Phone notifications](guide/tools.md#phone-notifications-telegram-optional).
 
 ## Licence
 
