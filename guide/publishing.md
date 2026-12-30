@@ -171,6 +171,19 @@ Without a session, run **Publish to public repo** from the Actions tab and type
 `publish` to confirm. Locally, `bash _AI/setup/publish.sh` does the same with a
 diffstat and a prompt.
 
+### Publishing beside other sessions
+
+The export copies the files on disk, not the last commit. `publish.sh` therefore stops when a
+file that ships has uncommitted changes. If they belong to another session, leave them alone
+and publish from a clean checkout:
+
+1. `git worktree add --detach <scratch>/_AI HEAD`, then copy in only your own changed files.
+2. Commit there. The pre-commit check then judges your change alone, where in the shared
+   folder it can refuse over the other session's new files. Never use `--no-verify`.
+3. Run that checkout's `setup/publish.sh`, and commit the `VERSION` it writes.
+4. Bring `main` up to that commit without touching the other session's files, then remove
+   the worktree.
+
 ### Versioning
 
 Publishing syncs content. **Releasing** gives that content a name someone else can

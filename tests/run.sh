@@ -1214,6 +1214,23 @@ for pth in tools setup templates VERSION tests .claude; do
 done
 echo "  ok   publish.sh: EXPORTED_PATHS covers every shipped path"
 
+# publish.sh exports the working tree, so it must refuse uncommitted files that ship.
+# The remote is a path that does not exist, and AIOS_TESTS_PASSED stops it calling this suite.
+PDT=$(mktemp -d); mkdir -p "$PDT/_AI/setup" "$PDT/_AI/.claude/skills/new" "$PDT/_AI/maps"
+cp "$PS" "$PDT/_AI/setup/publish.sh"
+printf '#!/bin/sh\necho EXPORT-REACHED; exit 9\n' > "$PDT/_AI/setup/export.sh"
+git -C "$PDT/_AI" init -q; git -C "$PDT/_AI" add setup
+git -C "$PDT/_AI" -c user.name=t -c user.email=t@localhost commit -qm t
+pd_run () { AIOS_TESTS_PASSED=1 AIOS_PUBLIC_REMOTE="$PDT/none.git" \
+  AIOS_PUBLIC_GIT_EMAIL=t@localhost bash "$PDT/_AI/setup/publish.sh" --yes 2>&1; }
+pd_is () { if [ "$1" = "$2" ]; then echo "  ok   publish.sh: $3"
+  else echo "  FAIL publish.sh: $3 (exit $1, want $2)" >&2; FAIL=1; fi; }
+: > "$PDT/_AI/maps/private.md"
+pd_run >/dev/null; pd_is $? 9 "an uncommitted file that does not ship does not block"
+: > "$PDT/_AI/.claude/skills/new/SKILL.md"
+pd_run >/dev/null; pd_is $? 65 "an uncommitted file that ships blocks the publish"
+rm -rf "$PDT"
+
 # Curated notes replace the private commit subjects in BOTH public places, and are
 # leak-checked before anything runs. A clean subject can still be personal.
 pgrep_ok '[ -z "$NOTES" ] || ENTRIES="$(cat "$NOTES")"' "--notes replaces the changelog entry"

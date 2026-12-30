@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.2 — 2026-12-30
+
+- `publish.sh` stops when a file that ships has uncommitted changes, so another session's unfinished work can't slip into a release.
+- Publishing guide: how to publish from a clean checkout while other sessions are working in the same folder.
+
 ## v1.5.1 — 2026-12-30
 
 - README: a new section on why this OS is built on Obsidian, why that works well with AI, and where it stops fitting (teams and company wikis).

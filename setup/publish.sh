@@ -180,6 +180,24 @@ fi
 # summary. Same class of bug as ledger L008, one layer up.
 EXPORTED_PATHS="CLAUDE.md README.md guide LICENSE NOTICE CONTRIBUTING.md .gitignore VERSION tools templates setup tests .claude"
 
+# export.sh copies the WORKING TREE, not HEAD. With several sessions on one tree, another
+# session's half-finished skill would ship, and Source-commit would name a commit that
+# does not hold what went out. So: publish only what is committed (ledger L007).
+if git -C "$AI_DIR" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  DIRTY="$(cd "$AI_DIR" && git status --porcelain -- $EXPORTED_PATHS)"
+  if [ -n "$DIRTY" ]; then
+    echo "! Uncommitted changes in files that ship:" >&2
+    printf '%s\n' "$DIRTY" >&2
+    if [ "$DRY_RUN" -eq 1 ]; then
+      echo "  (dry run: a real publish stops here)" >&2
+    else
+      echo "! Commit them if they are yours. If they are another session's, publish from a" >&2
+      echo "! clean checkout: see \"Publishing beside other sessions\" in guide/publishing.md." >&2
+      exit 65
+    fi
+  fi
+fi
+
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
